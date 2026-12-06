@@ -39,8 +39,10 @@
     }
 
     // ==========================================
-    // APPLE-GRADE SMOOTH MODALS CONTROLLER
+    // APPLE-GRADE SMOOTH MODALS CONTROLLER (with A11y & Escape support)
     // ==========================================
+    let _lastModalTrigger = null;
+
     function openModalAnimated(modalId, onOpened) {
         const modal = document.getElementById(modalId);
         if (!modal) return;
@@ -48,11 +50,20 @@
             clearTimeout(modal._closeTimer);
             modal._closeTimer = null;
         }
+        if (document.activeElement && document.activeElement !== document.body) {
+            _lastModalTrigger = document.activeElement;
+        }
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
         modal.classList.remove('hidden');
         modal.classList.add('modal-open');
         modal.style.display = 'flex';
         requestAnimationFrame(() => {
             modal.classList.add('modal-open');
+            const focusTarget = modal.querySelector('input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)');
+            if (focusTarget && typeof focusTarget.focus === 'function') {
+                focusTarget.focus({ preventScroll: true });
+            }
             if (typeof onOpened === 'function') onOpened();
         });
         document.body.style.overflow = 'hidden';
@@ -70,8 +81,29 @@
             modal.style.display = 'none';
             document.body.style.overflow = '';
             if (typeof onClosed === 'function') onClosed();
+            if (_lastModalTrigger && typeof _lastModalTrigger.focus === 'function' && document.contains(_lastModalTrigger)) {
+                _lastModalTrigger.focus({ preventScroll: true });
+                _lastModalTrigger = null;
+            }
             modal._closeTimer = null;
         }, 280);
+    }
+
+    // Global Escape-key handler for any visible modal dialog
+    if (typeof document !== 'undefined' && !window._nfModalEscapeBound) {
+        window._nfModalEscapeBound = true;
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            const openModals = Array.from(document.querySelectorAll('.modal-backdrop-smooth:not(.hidden)'));
+            if (!openModals.length) return;
+            const topModal = openModals[openModals.length - 1];
+            const closeBtn = topModal.querySelector('button[title="ปิด"], button[aria-label*="ปิด"], button[onclick*="close"]');
+            if (closeBtn) {
+                closeBtn.click();
+            } else if (topModal.id) {
+                closeModalAnimated(topModal.id);
+            }
+        });
     }
 
     // ==========================================

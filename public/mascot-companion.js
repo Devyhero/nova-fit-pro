@@ -300,17 +300,7 @@
         } = metrics;
         const st = window.state || {};
 
-        // 1. Water Intake Check (13:00 - 18:30)
-        // Trigger thirsty mood only if afternoon and water consumption is below 50%
-        if (hour >= 13 && hour < 19 && waterRatio < 0.5) {
-            return {
-                mood: 'thirsty',
-                text: getVariedMascotMessage('thirsty', { waterGlasses, targetGlasses }),
-                actionHint: 'water'
-            };
-        }
-
-        // 1.5. Female Menstrual & Hormonal Care Empathy Check (v5.9.35)
+        // 1. Female Menstrual & Hormonal Care Empathy Check (v5.9.35)
         if (st.profile?.gender === 'female' && typeof window.calculateCycleInfo === 'function') {
             try {
                 const cycle = window.calculateCycleInfo(activeDate || todayStr);
@@ -344,6 +334,16 @@
                     };
                 }
             } catch (e) { }
+        }
+
+        // 1.5. Water Intake Check (13:00 - 18:30)
+        // Trigger thirsty mood only if afternoon and water consumption is below 50%
+        if (hour >= 13 && hour < 19 && waterRatio < 0.5) {
+            return {
+                mood: 'thirsty',
+                text: getVariedMascotMessage('thirsty', { waterGlasses, targetGlasses }),
+                actionHint: 'water'
+            };
         }
 
         // 2. Goal Met / Proud Check

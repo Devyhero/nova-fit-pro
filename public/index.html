@@ -81,10 +81,37 @@
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-        /* Apple iOS Design System & Spring Physics */
+        /* Design System Surface & Elevation Tokens (Linear / Vercel Aesthetic) */
         :root {
             --ios-spring: cubic-bezier(0.32, 0.72, 0, 1);
             --ios-spring-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+            --surface-canvas: #f8fafc;
+            --surface-card: #ffffff;
+            --surface-subtle: #f1f5f9;
+            --border-hairline: rgb(15 23 42 / 0.08);
+            --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 12px rgb(15 23 42 / 0.03);
+        }
+        .dark {
+            --surface-canvas: #090d16;
+            --surface-card: #111827;
+            --surface-subtle: #1e293b;
+            --border-hairline: rgb(255 255 255 / 0.08);
+            --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.06);
+        }
+        .nf-card {
+            background-color: var(--surface-card);
+            border: 1px solid var(--border-hairline);
+            box-shadow: var(--shadow-card);
+        }
+        @keyframes nfShimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
+        .nf-skeleton {
+            background: linear-gradient(90deg, rgb(148 163 184 / 0.12) 25%, rgb(148 163 184 / 0.22) 50%, rgb(148 163 184 / 0.12) 75%);
+            background-size: 200% 100%;
+            animation: nfShimmer 1.4s ease-in-out infinite;
+            border-radius: 0.75rem;
         }
 
         /* Apple Native Active Touch Feedback */
@@ -412,7 +439,7 @@
     </style>
 </head>
 
-<body class="bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-100 min-h-screen transition-colors duration-200 pb-16">
+<body class="bg-slate-50 dark:bg-[#090d16] text-slate-800 dark:text-slate-100 min-h-screen transition-colors duration-200 pb-16">
 
     <!-- NovaFit Chef App Preloader (v5.9.7 / v5.9.28 Ultra-Reliable) -->
     <div id="novaAppPreloader" onclick="dismissAppPreloader()" title="แตะเพื่อเข้าสู่แอป" class="fixed inset-0 z-[99999] bg-slate-950 text-white flex flex-col items-center justify-center p-4 transition-all duration-500 select-none overflow-hidden cursor-pointer">
@@ -481,7 +508,14 @@
                     p.classList.add('hidden');
                 }, 400);
             };
-            // Absolute Safety Net: If anything hangs (slow CDN/network), dismiss automatically after 2.5s
+            // Dismiss as soon as DOM is interactive to avoid blocking LCP; keep 2.5s fallback safety net
+            if (document.readyState === 'interactive' || document.readyState === 'complete') {
+                requestAnimationFrame(window.dismissAppPreloader);
+            } else {
+                document.addEventListener('DOMContentLoaded', function() {
+                    requestAnimationFrame(window.dismissAppPreloader);
+                }, { once: true });
+            }
             setTimeout(window.dismissAppPreloader, 2500);
         })();
     </script>
@@ -674,7 +708,7 @@
                                 class="bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400 bg-clip-text text-transparent font-black tracking-tight text-lg sm:text-xl">NovaFit</span>
                             <span
                                 class="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 rounded-md bg-gradient-to-r from-indigo-500 to-cyan-500 text-white font-extrabold uppercase tracking-wider shadow-xs">PRO</span>
-                            <span class="hidden sm:inline text-xs text-slate-400 dark:text-slate-400 font-medium">by BenzNova</span>
+                            <span class="hidden lg:inline text-xs text-slate-400 dark:text-slate-400 font-medium">by BenzNova</span>
                         </h1>
                         <!-- Version Badge - hidden on mobile header to save space -->
                         <button id="headerVersionBadge" onclick="openChangelogModal()"
@@ -691,7 +725,7 @@
                             ☁️ Cloud ซิงค์แล้ว
                         </span>
                     </div>
-                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 hidden md:block">
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 hidden lg:block">
                         ระบบคำนวณแคลอรีและโภชนาการอัจฉริยะ • Google Login, Cloud Firestore Real-time Sync, 280+ เมนู
                     </p>
                 </div>
@@ -995,7 +1029,14 @@
 
         <!-- FITNESS PET COMPANION HERO WIDGET (v5.9.33) -->
         <section id="card_pet_companion" class="w-full overflow-hidden">
-            <!-- Dynamic rendering by pet-companion.js -->
+            <!-- Non-blocking Skeleton Loader (replaced dynamically by pet-companion.js) -->
+            <div class="nf-card p-4 sm:p-5 flex items-center gap-4">
+                <div class="nf-skeleton w-14 h-14 rounded-2xl shrink-0"></div>
+                <div class="flex-1 space-y-2">
+                    <div class="nf-skeleton h-4 w-40"></div>
+                    <div class="nf-skeleton h-3 w-64 max-w-full"></div>
+                </div>
+            </div>
         </section>
 
         <!-- MAIN RESPONSIVE DASHBOARD GRID -->
@@ -1004,7 +1045,7 @@
             <!-- PRIMARY / MOBILE COLUMN (Single column on mobile, 5 cols on desktop) -->
             <div id="colDesktopLeft" class="flex flex-col lg:col-span-5 gap-5 sm:gap-6 w-full min-w-0">
                 <!-- Order 1: TARGET & TODAY'S PROGRESS SUMMARY -->
-                <section id="card_target" class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-700/80 space-y-5">
+                <section id="card_target" class="nf-card bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-700/80 space-y-5">
                 <div class="flex items-center justify-between flex-wrap gap-2">
                     <div class="flex items-center gap-2 flex-wrap">
                         <h2 class="text-base sm:text-lg font-bold">🎯 เป้าหมายและสถานะวันนี้</h2>
@@ -1400,7 +1441,7 @@
 
                 <!-- Order 3: TODAY'S LOGGED MEALS -->
                 <section id="card_meals" class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-700/80 overflow-hidden">
-                <div role="button" tabindex="0" onclick="toggleCardSection('section_meals')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_meals');}"
+                <div role="button" tabindex="0" aria-expanded="true" aria-controls="body_section_meals" onclick="toggleCardSection('section_meals')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_meals');}"
                     class="accordion-header p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-800/80 select-none">
                     <div class="flex items-center gap-2">
                         <h2 class="text-base sm:text-lg font-bold flex items-center gap-2">
@@ -1426,7 +1467,7 @@
 
                 <!-- Order 4: WATER INTAKE TRACKER -->
                 <section id="card_water" class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-700/80 overflow-hidden">
-                <div role="button" tabindex="0" onclick="toggleCardSection('section_water')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_water');}"
+                <div role="button" tabindex="0" aria-expanded="true" aria-controls="body_section_water" onclick="toggleCardSection('section_water')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_water');}"
                     class="accordion-header p-4 sm:p-5 flex items-center justify-between select-none bg-slate-50/50 dark:bg-slate-800/80 hover:bg-slate-100/60 dark:hover:bg-slate-700/50 transition">
                     <div class="flex items-center gap-2">
                         <h3 class="text-sm sm:text-base font-bold flex items-center gap-1.5">
@@ -1473,7 +1514,7 @@
 
                 <!-- Order 5: DAILY SUPPLEMENTS -->
                 <section id="card_supplements" class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-700/80 overflow-hidden">
-                <div role="button" tabindex="0" onclick="toggleCardSection('section_supplements')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_supplements');}"
+                <div role="button" tabindex="0" aria-expanded="true" aria-controls="body_section_supplements" onclick="toggleCardSection('section_supplements')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_supplements');}"
                     class="accordion-header p-4 sm:p-5 flex items-center justify-between select-none bg-slate-50/50 dark:bg-slate-800/80 hover:bg-slate-100/60 dark:hover:bg-slate-700/50 transition">
                     <div class="flex items-center gap-2">
                         <h3 class="text-sm sm:text-base font-bold flex items-center gap-1.5">
@@ -1516,7 +1557,7 @@
 
                 <!-- Order 6: WORKOUT & ACTIVITY BURN -->
                 <section id="card_workout" class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-700/80 overflow-hidden w-full max-w-full min-w-0">
-                <div role="button" tabindex="0" onclick="toggleCardSection('section_workout')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_workout');}"
+                <div role="button" tabindex="0" aria-expanded="true" aria-controls="body_section_workout" onclick="toggleCardSection('section_workout')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_workout');}"
                     class="accordion-header p-4 sm:p-5 flex items-center justify-between select-none bg-slate-50/50 dark:bg-slate-800/80 hover:bg-slate-100/60 dark:hover:bg-slate-700/50 transition">
                     <div class="flex items-center gap-2">
                         <h3 class="text-sm sm:text-base font-bold flex items-center gap-1.5">
@@ -1597,7 +1638,7 @@
 
                 <!-- Order 7: WEEKLY ANALYTICS & WEIGHT TREND -->
                 <section id="card_analytics" class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-700/80 overflow-hidden">
-                <div role="button" tabindex="0" onclick="toggleCardSection('section_analytics')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_analytics');}"
+                <div role="button" tabindex="0" aria-expanded="true" aria-controls="body_section_analytics" onclick="toggleCardSection('section_analytics')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_analytics');}"
                     class="accordion-header p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2 select-none bg-slate-50/50 dark:bg-slate-800/80 hover:bg-slate-100/60 dark:hover:bg-slate-700/50 transition">
                     <div class="flex items-center gap-2 flex-wrap">
                         <h2 class="text-base sm:text-lg font-bold flex items-center gap-1.5">
@@ -1662,7 +1703,7 @@
 
                 <!-- Order 8: SMART RECOMMENDATION ACCORDION (AI Macro Coach) -->
                 <section id="card_recommendations" class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-700/80 overflow-hidden">
-                <div role="button" tabindex="0" onclick="toggleCardSection('section_recommendations')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_recommendations');}"
+                <div role="button" tabindex="0" aria-expanded="true" aria-controls="body_section_recommendations" onclick="toggleCardSection('section_recommendations')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_recommendations');}"
                     class="accordion-header p-4 sm:p-5 flex items-center justify-between select-none bg-slate-50/50 dark:bg-slate-800/80 hover:bg-slate-100/60 dark:hover:bg-slate-700/50 transition">
                     <div class="flex items-center gap-2">
                         <h2 class="text-base sm:text-lg font-bold flex items-center gap-1.5 text-slate-800 dark:text-slate-100">
@@ -1734,7 +1775,7 @@
     <div id="femaleFeatureHolder" class="hidden">
         <!-- Order 4.5: MENSTRUAL & HORMONE CYCLE TRACKER (FEMALE ONLY) -->
         <section id="card_period_tracker" class="hidden bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-rose-200/80 dark:border-rose-900/40 overflow-hidden">
-            <div role="button" tabindex="0" onclick="toggleCardSection('section_period')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_period');}"
+            <div role="button" tabindex="0" aria-expanded="true" aria-controls="body_section_period" onclick="toggleCardSection('section_period')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_period');}"
                 class="accordion-header p-4 sm:p-5 flex items-center justify-between select-none bg-gradient-to-r from-rose-50/70 via-pink-50/40 to-slate-50/50 dark:from-rose-950/20 dark:via-pink-950/10 dark:to-slate-800/80 hover:bg-rose-100/50 dark:hover:bg-rose-900/30 transition">
                 <div class="flex items-center gap-2">
                     <h3 class="text-sm sm:text-base font-bold flex items-center gap-1.5 text-slate-800 dark:text-slate-100">

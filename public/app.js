@@ -703,6 +703,12 @@ window.APP_VERSION = APP_VERSION;
 
             animateSmoothAccordion(body, willBeCollapsed, false);
 
+            const headerTrigger = body.previousElementSibling;
+            if (headerTrigger && headerTrigger.classList.contains('accordion-header')) {
+                headerTrigger.setAttribute('aria-expanded', String(!willBeCollapsed));
+                headerTrigger.setAttribute('aria-controls', body.id);
+            }
+
             if (icon) {
                 icon.classList.add('accordion-chevron');
                 icon.classList.toggle('icon-collapsed', willBeCollapsed);
@@ -754,6 +760,11 @@ window.APP_VERSION = APP_VERSION;
                 const isCollapsed = !!state.collapsedSections[id];
                 if (body) {
                     body.classList.add('accordion-section');
+                    const headerTrigger = body.previousElementSibling;
+                    if (headerTrigger && headerTrigger.classList.contains('accordion-header')) {
+                        headerTrigger.setAttribute('aria-expanded', String(!isCollapsed));
+                        headerTrigger.setAttribute('aria-controls', body.id);
+                    }
                     if (!body.classList.contains('accordion-animating')) {
                         if (isCollapsed) {
                             body.classList.add('is-collapsed');
