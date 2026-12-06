@@ -1,4 +1,4 @@
-const APP_VERSION = '5.9.37';
+const APP_VERSION = '5.9.38';
 window.APP_VERSION = APP_VERSION;
         const STORAGE_KEY = 'fitmacro_pro_v4_state';
 

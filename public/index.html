@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NovaFit Pro - ระบบคำนวณและบันทึกสารอาหารอัจฉริยะ (Smart Macros)</title>
     <!-- Web App Manifest & Mobile/Desktop Favicons -->
     <link rel="manifest" href="manifest.json">
@@ -40,6 +40,9 @@
         }
         body {
             font-family: 'Prompt', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        header.sticky {
+            padding-top: env(safe-area-inset-top, 0px);
         }
         .num-kpi,
         [id^="res"],
@@ -917,7 +920,7 @@
                         </button>
                         <button type="button" id="toolsVersionBadge" onclick="openChangelogModal(); toggleToolsMenu();"
                             class="w-full text-left px-2.5 py-2 rounded-xl hover:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-medium flex items-center gap-2 transition cursor-pointer">
-                            <span>🚀</span> ประวัติอัปเดต (v5.9.37)
+                            <span>🚀</span> ประวัติอัปเดต (v5.9.38)
                         </button>
                         <button type="button" onclick="applyAppUpdate(); toggleToolsMenu();"
                             class="w-full text-left px-2.5 py-2 rounded-xl hover:bg-amber-500/10 text-amber-600 dark:text-amber-400 font-medium flex items-center justify-between transition cursor-pointer">
@@ -1923,7 +1926,7 @@
                     class="hidden p-3 rounded-xl bg-gradient-to-r from-emerald-500/15 via-cyan-500/10 to-indigo-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-semibold text-xs flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
                         <span class="text-base shrink-0">🎉</span>
-                        <span class="truncate sm:whitespace-normal"><b id="whatsNewAlertText">ยินดีต้อนรับสู่ NovaFit Pro v5.9.37!</b> สรุปการอัปเดตล่าสุด:</span>
+                        <span class="truncate sm:whitespace-normal"><b id="whatsNewAlertText">ยินดีต้อนรับสู่ NovaFit Pro v5.9.38!</b> สรุปการอัปเดตล่าสุด:</span>
                     </div>
                     <button type="button" onclick="applyAppUpdate()"
                         class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition shrink-0 flex items-center gap-1 cursor-pointer">
@@ -1931,7 +1934,31 @@
                     </button>
                 </div>
 
-                <!-- Latest Release: v5.9.37 -->
+                <!-- Latest Release: v5.9.38 -->
+                <div class="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-cyan-500/10 border border-emerald-500/30 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold text-sm text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                            <span>✨</span> v5.9.38 (ปรับโฉมความคมชัด ลื่นไหล & แก้แถบเมนูบน iPhone หน้าจอโฮม)
+                        </span>
+                        <span class="text-xs text-slate-400 font-mono">6 ธ.ค. 2026</span>
+                    </div>
+                    <ul class="text-xs text-slate-600 dark:text-slate-300 space-y-1.5 pl-1">
+                        <li class="flex items-start gap-1.5">
+                            <span class="text-emerald-500">🍏</span>
+                            <span><b>แก้แถบเมนูบน iPhone หน้าจอโฮม:</b> ปรับระยะขอบด้านบนให้พอดี ไม่ถูกแถบสถานะหรือขอบจอบนบดบัง</span>
+                        </li>
+                        <li class="flex items-start gap-1.5">
+                            <span class="text-teal-500">📊</span>
+                            <span><b>ตัวเลขนิ่งคมชัด & โหมดมืดอ่านง่ายขึ้น:</b> จัดเรียงตัวเลขแคลอรีและสารอาหารให้ดูสบายตา พร้อมเพิ่มมิติพื้นผิวการ์ด</span>
+                        </li>
+                        <li class="flex items-start gap-1.5">
+                            <span class="text-cyan-500">📱</span>
+                            <span><b>ปุ่มกดถนัดมือ & เปิดแอปไวขึ้น:</b> ขยายปุ่มกดบนมือถือให้แตะง่ายขึ้น และแสดงผลหน้าจอหลักได้รวดเร็วยิ่งขึ้น</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Release: v5.9.37 -->
                 <div class="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-cyan-500/10 border border-emerald-500/30 space-y-2.5">
                     <div class="flex items-center justify-between">
                         <span class="font-bold text-sm text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
@@ -5190,73 +5217,73 @@
     </div>
 
     <!-- Core Food Database -->
-    <script defer src="food-db.js?v=5.9.37"></script>
+    <script defer src="food-db.js?v=5.9.38"></script>
 
     <!-- Daily Health & Nutrition Tips Engine (v5.7.2) -->
-    <script defer src="health-tips.js?v=5.9.37"></script>
+    <script defer src="health-tips.js?v=5.9.38"></script>
 
     <!-- AI Snap & Log Engine (NEW v5.7.2) -->
-    <script defer src="ai-snap.js?v=5.9.37"></script>
+    <script defer src="ai-snap.js?v=5.9.38"></script>
 
     <!-- AI Nutrition Label & Barcode Scanner Engine (NEW v5.9.30) -->
-    <script defer src="nutrition-scanner.js?v=5.9.37"></script>
+    <script defer src="nutrition-scanner.js?v=5.9.38"></script>
 
     <!-- Intermittent Fasting (IF) Timer Engine (v5.9.30) -->
-    <script defer src="fasting-engine.js?v=5.9.37"></script>
+    <script defer src="fasting-engine.js?v=5.9.38"></script>
 
     <!-- Visual Share Card Engine (v5.9.30) -->
-    <script defer src="share-card.js?v=5.9.37"></script>
+    <script defer src="share-card.js?v=5.9.38"></script>
 
     <!-- Prestige Wardrobe, Anti-Cheat Streak & App Tour Guide Engine (v5.9.30) -->
-    <script defer src="prestige-wardrobe.js?v=5.9.37"></script>
+    <script defer src="prestige-wardrobe.js?v=5.9.38"></script>
 
     <!-- Living App Companion & Milestone Celebration Engine (v5.9.30) -->
-    <script defer src="living-companion.js?v=5.9.37"></script>
+    <script defer src="living-companion.js?v=5.9.38"></script>
 
     <!-- Meal Combos & Visual Editor Engine (v5.9.30) -->
-    <script defer src="meal-combos.js?v=5.9.37"></script>
+    <script defer src="meal-combos.js?v=5.9.38"></script>
 
     <!-- Supplements & Vitamins Engine (v5.9.30) -->
-    <script defer src="supplements.js?v=5.9.37"></script>
+    <script defer src="supplements.js?v=5.9.38"></script>
 
     <!-- Web Push Notifications & FCM Engine (v5.9.30) -->
-    <script defer src="web-push.js?v=5.9.37"></script>
+    <script defer src="web-push.js?v=5.9.38"></script>
 
     <!-- Water Tracker & Hydration Engine (v5.9.30) -->
-    <script defer src="water-tracker.js?v=5.9.37"></script>
+    <script defer src="water-tracker.js?v=5.9.38"></script>
 
     <!-- Menstrual & Hormone Cycle Tracker Engine (NEW v5.9.34) -->
-    <script defer src="period-tracker.js?v=5.9.37"></script>
+    <script defer src="period-tracker.js?v=5.9.38"></script>
 
     <!-- Body Weight, Workouts & Weekly Analytics Engine (v5.9.30) -->
-    <script defer src="body-tracker.js?v=5.9.37"></script>
+    <script defer src="body-tracker.js?v=5.9.38"></script>
 
     <!-- Smart Coach Recommendations Engine (v5.9.30) -->
-    <script defer src="coach-engine.js?v=5.9.37"></script>
+    <script defer src="coach-engine.js?v=5.9.38"></script>
 
     <!-- Sound Effects & Web Audio Synthesizer (v5.9.30) -->
-    <script defer src="sound-effects.js?v=5.9.37"></script>
+    <script defer src="sound-effects.js?v=5.9.38"></script>
 
     <!-- Daily Report & Changelog Engine (v5.9.30) -->
-    <script defer src="daily-report.js?v=5.9.37"></script>
+    <script defer src="daily-report.js?v=5.9.38"></script>
 
     <!-- Data Backup, Restore & PWA Engine (v5.9.30) -->
-    <script defer src="data-backup.js?v=5.9.37"></script>
+    <script defer src="data-backup.js?v=5.9.38"></script>
 
     <!-- Fitness Pet Companion & Evolution Engine (NEW v5.9.33) -->
-    <script defer src="pet-companion.js?v=5.9.37"></script>
+    <script defer src="pet-companion.js?v=5.9.38"></script>
 
     <!-- Modal Controller, Profile Drawer & Quick Add Engine (v5.9.30) -->
-    <script defer src="quick-add.js?v=5.9.37"></script>
+    <script defer src="quick-add.js?v=5.9.38"></script>
 
     <!-- Modularized Core Application Logic (v5.7.2 - High Performance) -->
-    <script defer src="app.js?v=5.9.37"></script>
+    <script defer src="app.js?v=5.9.38"></script>
 
     <!-- Mascot Companion Engine (NEW v5.9.20) -->
-    <script defer src="mascot-companion.js?v=5.9.37"></script>
+    <script defer src="mascot-companion.js?v=5.9.38"></script>
 
     <!-- Cloud Firestore Real-time Multi-Device Sync -->
-    <script type="module" src="firebase-sync.js?v=5.9.37"></script>
+    <script type="module" src="firebase-sync.js?v=5.9.38"></script>
 
     <input type="file" id="importBackupFileInput" accept=".json" class="hidden" onchange="const f = this.files[0]; if(f){ const r = new FileReader(); r.onload = (e) => restoreUserDataBackup(e.target.result); r.readAsText(f); this.value=''; }" />
 </body>

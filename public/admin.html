@@ -750,12 +750,24 @@
                             <p class="text-xs text-slate-400">บันทึกประวัติการพัฒนาสถาปัตยกรรมระบบ, ฟังก์ชันแอดมิน, ความปลอดภัย และโครงสร้างฐานข้อมูล</p>
                         </div>
                         <span class="px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-mono text-xs font-bold">
-                            Current Version: v5.9.37
+                            Current Version: v5.9.38
                         </span>
                     </div>
 
                     <!-- Changelog Entries List -->
                     <div class="space-y-3.5 text-xs">
+                        <!-- Release: v5.9.38 -->
+                        <div class="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-cyan-500/10 border border-emerald-500/30 space-y-2">
+                            <div class="flex items-center justify-between flex-wrap gap-2">
+                                <span class="font-bold text-emerald-600 dark:text-emerald-400 text-sm">✨ v5.9.38 (UI/UX Audit Upgrades, A11y, Surface Tokens & iOS Home Screen Fix)</span>
+                                <span class="text-slate-400 font-mono text-[11px]">6 ธ.ค. 2026</span>
+                            </div>
+                            <ul class="list-disc list-inside text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed">
+                                <li><b>🍏 iOS Standalone Top Header Fix:</b> ปลด <code>viewport-fit=cover</code> ออกจาก meta viewport (คงการซูมได้ตามมาตรฐาน WCAG) และเพิ่ม <code>padding-top: env(safe-area-inset-top, 0px)</code> บน sticky header ป้องกัน Dynamic Island / Status Bar บดบังเมนู</li>
+                                <li><b>🎨 Visual Hierarchy & Surface Tokens:</b> เพิ่ม <code>Inter</code> + <code>tabular-nums</code> สำหรับตัวเลข KPI, polyfill <code>.shadow-xs</code>, <code>--surface-canvas</code>/<code>--surface-card</code> tokens และ <code>.nf-skeleton</code> พร้อมปิด preloader ทันทีที่ <code>DOMContentLoaded</code></li>
+                                <li><b>♿ Accessibility & Micro-interactions:</b> เพิ่ม global <code>:focus-visible</code>, <code>prefers-reduced-motion</code>, <code>aria-expanded</code>/<code>aria-controls</code> ใน Accordion, Modal <code>Escape</code> key & focus restoration ใน <code>quick-add.js</code> และขยาย touch target ปุ่มบนมือถือเป็น 44×44px รวมถึงเพิ่ม <code>defer</code> ให้สคริปต์ท้ายหน้า</li>
+                            </ul>
+                        </div>
                         <!-- Release: v5.9.37 -->
                         <div class="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-cyan-500/10 border border-emerald-500/30 space-y-2">
                             <div class="flex items-center justify-between flex-wrap gap-2">
@@ -2367,7 +2379,7 @@
     <div id="toastContainer" class="fixed bottom-6 left-1/2 -translate-x-1/2 sm:left-auto sm:right-5 sm:translate-x-0 z-[100001] flex flex-col items-center sm:items-end gap-2 pointer-events-none max-w-[92vw] w-auto"></div>
 
     <!-- Admin Logic Script -->
-    <script type="module" src="admin.js?v=5.9.37"></script>
+    <script type="module" src="admin.js?v=5.9.38"></script>
 
 </body>
 
