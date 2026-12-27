@@ -941,6 +941,21 @@ server.listen(PORT, async () => {
             throw new Error('saveAiVoiceAnalyzedMeals failed to log meals to state or close modal');
         }
 
+        // 9. Re-open voice mode and verify previous state & input are cleanly reset
+        await evalJs('openAiSnapModal("voice")');
+        const reopenResetState = await evalJs(`(() => ({
+            textVal: document.getElementById('aiVoiceTextInput')?.value,
+            inputVisible: !document.getElementById('aiVoiceInputState')?.classList.contains('hidden'),
+            resultHidden: document.getElementById('aiVoiceResultState')?.classList.contains('hidden'),
+            resultVarsCleared: window._currentAiVoiceResult === null && window._aiVoiceCurrentResult === null
+        }))()`);
+        console.log('Voice mode reset on reopen verified:', reopenResetState);
+        if (reopenResetState.textVal !== '' || !reopenResetState.inputVisible || !reopenResetState.resultHidden || !reopenResetState.resultVarsCleared) {
+            throw new Error('Voice mode did not cleanly reset on reopen: ' + JSON.stringify(reopenResetState));
+        }
+        await evalJs('closeAiSnapModal()');
+        await new Promise(r => setTimeout(r, 350));
+
         // Test 27: Ghost Duplicate Meal Logs Automatic Cleanup (e.g. 2261 -> 4311 kcal bug fix)
         console.log('--- Test 27: Ghost Duplicate Meal Logs Automatic Cleanup ---');
         const dedupResult = await evalJs(`(() => {

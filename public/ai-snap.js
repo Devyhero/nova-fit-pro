@@ -319,6 +319,7 @@ function openAiSnapModal(initialTab = 'photo') {
     // Reset state
     _currentAiImageBase64 = null;
     _currentAiAnalyzedData = null;
+    resetAiVoiceState({ clearText: true, focusInput: false });
 
     const elAuthReq = document.getElementById('aiSnapAuthRequiredState');
     const elQuotaExc = document.getElementById('aiSnapQuotaExceededState');
@@ -348,13 +349,21 @@ function openAiSnapModal(initialTab = 'photo') {
     switchAiModalTab(initialTab);
 
     if (window.openModalAnimated) {
-        window.openModalAnimated('aiSnapModal');
+        window.openModalAnimated('aiSnapModal', () => {
+            if (initialTab === 'voice') {
+                document.getElementById('aiVoiceTextInput')?.focus();
+            }
+        });
     } else {
         modal.classList.remove('hidden');
+        if (initialTab === 'voice') {
+            document.getElementById('aiVoiceTextInput')?.focus();
+        }
     }
 }
 
 function closeAiSnapModal() {
+    cancelPendingAiVoiceAnalysis();
     stopAiVoiceRecording();
     if (window.closeModalAnimated) {
         window.closeModalAnimated('aiSnapModal');
@@ -1290,6 +1299,16 @@ let _currentAiVoiceResult = null;
 let _speechRecognitionInstance = null;
 let _isSpeechRecording = false;
 let _currentAiActiveTab = 'photo';
+let _voiceAnalysisRequestId = 0;
+let _voiceAnalysisAbortController = null;
+
+function cancelPendingAiVoiceAnalysis() {
+    _voiceAnalysisRequestId++;
+    if (_voiceAnalysisAbortController) {
+        try { _voiceAnalysisAbortController.abort(); } catch (e) {}
+        _voiceAnalysisAbortController = null;
+    }
+}
 
 function setAiResultPortionMultiplier(mult) {
     const m = Number(mult) || 1;
@@ -1736,16 +1755,21 @@ async function analyzeAiVoiceText(forceRefresh = false) {
         return;
     }
 
+    cancelPendingAiVoiceAnalysis();
+    const reqId = _voiceAnalysisRequestId;
+
     // Step 1: Check Smart Cache first (unless user explicitly requests re-analysis)
     if (!forceRefresh) {
         try {
             const cachedMatch = await lookupAiFoodSmartCache(text);
+            if (reqId !== _voiceAnalysisRequestId) return;
             if (cachedMatch && cachedMatch.data) {
                 // Instant cache hit! No daily quota consumed, zero Gemini tokens spent!
                 renderAiVoiceResultView(cachedMatch.data, false, true);
                 return;
             }
         } catch (e) {
+            if (reqId !== _voiceAnalysisRequestId) return;
             console.warn('Smart cache check error:', e);
         }
     }
@@ -1776,6 +1800,7 @@ async function analyzeAiVoiceText(forceRefresh = false) {
     // If NO API key is entered, use realistic Demo Simulation
     if (!apiKey) {
         setTimeout(() => {
+            if (reqId !== _voiceAnalysisRequestId) return;
             const demoResult = simulateDemoVoiceTextAnalysis(text);
             incrementAiScanUsage();
             saveAiFoodSmartCache(text, demoResult);
@@ -1830,6 +1855,7 @@ async function analyzeAiVoiceText(forceRefresh = false) {
     let lastError = null;
 
     for (let i = 0; i < candidateModels.length; i++) {
+        if (reqId !== _voiceAnalysisRequestId) return;
         const modelName = candidateModels[i];
         if (statusEl) {
             statusEl.textContent = i === 0
@@ -1839,6 +1865,7 @@ async function analyzeAiVoiceText(forceRefresh = false) {
 
         try {
             const controller = new AbortController();
+            _voiceAnalysisAbortController = controller;
             const timeoutId = setTimeout(() => controller.abort(), 12000);
 
             const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -1864,6 +1891,10 @@ async function analyzeAiVoiceText(forceRefresh = false) {
                 })
             });
             clearTimeout(timeoutId);
+            if (_voiceAnalysisAbortController === controller) {
+                _voiceAnalysisAbortController = null;
+            }
+            if (reqId !== _voiceAnalysisRequestId) return;
 
             if (!response.ok) {
                 let errDetail = '';
@@ -1873,12 +1904,14 @@ async function analyzeAiVoiceText(forceRefresh = false) {
                 } catch (e) {
                     errDetail = `HTTP ${response.status}`;
                 }
+                if (reqId !== _voiceAnalysisRequestId) return;
                 console.warn(`Model ${modelName} returned HTTP ${response.status}: ${errDetail}`);
                 lastError = new Error(`${modelName} (${errDetail})`);
                 continue;
             }
 
             const data = await response.json();
+            if (reqId !== _voiceAnalysisRequestId) return;
             const jsonText = data.candidates?.[0]?.content?.parts?.[0]?.text;
             if (!jsonText) {
                 lastError = new Error(`${modelName}: ไม่พบผลลัพธ์จาก AI`);
@@ -1888,10 +1921,16 @@ async function analyzeAiVoiceText(forceRefresh = false) {
             parsedResult = JSON.parse(jsonText);
             break;
         } catch (err) {
+            if (_voiceAnalysisAbortController) {
+                _voiceAnalysisAbortController = null;
+            }
+            if (reqId !== _voiceAnalysisRequestId) return;
             console.warn(`Attempt with ${modelName} failed:`, err);
             lastError = err;
         }
     }
+
+    if (reqId !== _voiceAnalysisRequestId) return;
 
     if (parsedResult && parsedResult.items && parsedResult.items.length > 0) {
         incrementAiScanUsage();
@@ -2034,14 +2073,45 @@ function removeAiVoiceResultItem(index) {
     renderAiVoiceItemsList();
 }
 
-function resetAiVoiceState() {
+function resetAiVoiceState(options) {
+    const opts = (options && typeof options === 'object' && !(options instanceof Event)) ? options : {};
+    const clearText = opts.clearText !== undefined ? opts.clearText : true;
+    const focusInput = opts.focusInput !== undefined ? opts.focusInput : true;
+
+    cancelPendingAiVoiceAnalysis();
+    stopAiVoiceRecording();
+    if (typeof _speechBaseText !== 'undefined') _speechBaseText = '';
+
     _currentAiVoiceResult = null;
     window._currentAiVoiceResult = null;
+    window._aiVoiceCurrentResult = null;
+
     document.getElementById('aiVoiceResultState')?.classList.add('hidden');
     document.getElementById('aiVoiceLoadingState')?.classList.add('hidden');
     document.getElementById('aiVoiceInputState')?.classList.remove('hidden');
+    document.getElementById('aiVoiceCacheBadge')?.classList.add('hidden');
+    document.getElementById('aiVoiceDemoBadge')?.classList.add('hidden');
+    document.getElementById('aiVoiceCacheRecomputeRow')?.classList.add('hidden');
+
+    const itemsContainer = document.getElementById('aiVoiceItemsListContainer');
+    if (itemsContainer) itemsContainer.innerHTML = '';
+
+    const mealSelect = document.getElementById('aiVoiceMealSelect');
+    if (mealSelect) mealSelect.value = getSuggestedMealByHour();
+
     const input = document.getElementById('aiVoiceTextInput');
-    if (input) input.focus();
+    if (clearText && input) {
+        input.value = '';
+    }
+    const liveTranscript = document.getElementById('aiVoiceLiveTranscript');
+    if (clearText && liveTranscript) {
+        liveTranscript.textContent = '';
+        liveTranscript.classList.add('hidden');
+    }
+
+    if (focusInput && input) {
+        input.focus();
+    }
 }
 
 function saveAiVoiceAnalyzedMeals() {
@@ -2106,9 +2176,13 @@ function saveAiVoiceAnalyzedMeals() {
     if (window.renderAll) window.renderAll();
     if (window.triggerCloudSync) window.triggerCloudSync(false);
 
+    const savedCount = items.length;
+    const savedTotalCal = _currentAiVoiceResult.totalCal || 0;
+
     closeAiSnapModal();
+    resetAiVoiceState({ clearText: true, focusInput: false });
     if (window.showToast) {
-        window.showToast(`🎙️ บันทึก ${items.length} เมนู (${_currentAiVoiceResult.totalCal || 0} kcal) ด้วย AI สำเร็จแล้ว!`);
+        window.showToast(`🎙️ บันทึก ${savedCount} เมนู (${savedTotalCal} kcal) ด้วย AI สำเร็จแล้ว!`);
     }
 }
 
