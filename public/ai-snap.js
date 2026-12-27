@@ -7,6 +7,30 @@
 const AI_SNAP_STORAGE_KEY = 'novafit_gemini_api_key';
 const SYSTEM_AI_KEY_STORAGE = 'novafit_system_gemini_api_key';
 const DAILY_AI_SCAN_LIMIT = 15;
+const AI_VOICE_RECENTS_KEY = 'novafit_ai_voice_recents';
+const AI_CANDIDATE_MODELS = [
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-flash-lite-latest',
+    'gemini-3.8-flash'
+];
+
+function escapeAiHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function notifyAiMessage(msg) {
+    if (typeof window.showToast === 'function') {
+        window.showToast(msg);
+    } else {
+        alert(msg);
+    }
+}
 
 // Authorized Admin Emails (Bypass quota & full administrative rights)
 const ADMIN_EMAILS = [
@@ -54,6 +78,12 @@ function applyAiSnapEnvironmentGate() {
                 _speechBaseText = voiceInput.value.trim();
             } else if (voiceInput.value === '') {
                 _speechBaseText = '';
+            }
+        });
+        voiceInput.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                analyzeAiVoiceText();
             }
         });
     }
@@ -320,6 +350,7 @@ function openAiSnapModal(initialTab = 'photo') {
     _currentAiImageBase64 = null;
     _currentAiAnalyzedData = null;
     resetAiVoiceState({ clearText: true, focusInput: false });
+    renderAiVoiceRecentQueries();
 
     const elAuthReq = document.getElementById('aiSnapAuthRequiredState');
     const elQuotaExc = document.getElementById('aiSnapQuotaExceededState');
@@ -493,12 +524,7 @@ async function analyzeAiPhoto() {
     }
 
     // Call Real Gemini Vision API with Multi-Model Fallback Chain
-    const candidateModels = [
-        'gemini-3.5-flash-lite',
-        'gemini-3.1-flash-lite',
-        'gemini-flash-lite-latest',
-        'gemini-3.8-flash'
-    ];
+    const candidateModels = AI_CANDIDATE_MODELS;
 
     const promptText = isLabelMode ? `
 คุณคือผู้เชี่ยวชาญการอ่านฉลากโภชนาการ (Nutrition Facts OCR) โปรดอ่านตัวเลขจากกรอบข้อมูลโภชนาการหรือซองสินค้าในรูปภาพนี้ให้แม่นยำตรงตามฉลาก 100% (ต่อ 1 หน่วยบริโภค) และตอบกลับเป็น JSON เท่านั้น:
@@ -1198,12 +1224,7 @@ async function requestGeminiCoachAdvice(context) {
         return null;
     }
 
-    const candidateModels = [
-        'gemini-3.5-flash-lite',
-        'gemini-3.1-flash-lite',
-        'gemini-flash-lite-latest',
-        'gemini-3.8-flash'
-    ];
+    const candidateModels = AI_CANDIDATE_MODELS;
 
     const goalLabel = context.goal === 'muscle'
         ? 'เพิ่มกล้ามเนื้อ'
@@ -1298,9 +1319,32 @@ async function requestGeminiCoachAdvice(context) {
 let _currentAiVoiceResult = null;
 let _speechRecognitionInstance = null;
 let _isSpeechRecording = false;
+let _speechBaseText = '';
 let _currentAiActiveTab = 'photo';
 let _voiceAnalysisRequestId = 0;
 let _voiceAnalysisAbortController = null;
+let _isAnalyzingVoice = false;
+let _isSavingVoiceMeals = false;
+
+function setAiVoiceAnalyzeBusy(isBusy) {
+    _isAnalyzingVoice = !!isBusy;
+    const btn = document.getElementById('btnAnalyzeVoiceText');
+    if (btn) {
+        btn.disabled = !!isBusy;
+        btn.classList.toggle('opacity-60', !!isBusy);
+        btn.classList.toggle('pointer-events-none', !!isBusy);
+    }
+}
+
+function setAiVoiceSaveBusy(isBusy) {
+    _isSavingVoiceMeals = !!isBusy;
+    const btn = document.getElementById('btnSaveAiVoiceMeal');
+    if (btn) {
+        btn.disabled = !!isBusy;
+        btn.classList.toggle('opacity-60', !!isBusy);
+        btn.classList.toggle('pointer-events-none', !!isBusy);
+    }
+}
 
 function cancelPendingAiVoiceAnalysis() {
     _voiceAnalysisRequestId++;
@@ -1308,6 +1352,7 @@ function cancelPendingAiVoiceAnalysis() {
         try { _voiceAnalysisAbortController.abort(); } catch (e) {}
         _voiceAnalysisAbortController = null;
     }
+    setAiVoiceAnalyzeBusy(false);
 }
 
 function setAiResultPortionMultiplier(mult) {
@@ -1434,6 +1479,15 @@ function switchAiModalTab(tab = 'photo') {
         if (headerTitle) headerTitle.textContent = 'AI Snap & Log';
         if (headerSub) headerSub.textContent = 'ถ่ายรูปจานอาหาร AI วิเคราะห์แคลทันที';
     }
+
+    // Keep Auth / Quota gate exclusive across all tabs (including Voice)
+    const isAuthBlocked = !document.getElementById('aiSnapAuthRequiredState')?.classList.contains('hidden');
+    const isQuotaBlocked = !document.getElementById('aiSnapQuotaExceededState')?.classList.contains('hidden');
+    if (isAuthBlocked || isQuotaBlocked) {
+        photoPane?.classList.add('hidden');
+        voicePane?.classList.add('hidden');
+        if (labelBanner) labelBanner.classList.add('hidden');
+    }
 }
 window.openAiLabelModal = () => openAiSnapModal('label');
 
@@ -1475,6 +1529,7 @@ function getSuggestedMealByHour() {
 
 // AI Smart Text Log Controller
 // Designed for seamless keyboard typing & mobile keyboard dictation (iOS/Android Dictation)
+// Compatibility stubs (kept for legacy callers & Test 28)
 function stopAiVoiceRecording() {
     _isSpeechRecording = false;
     _speechRecognitionInstance = null;
@@ -1740,23 +1795,76 @@ async function saveAiFoodSmartCache(rawText, resultData) {
     }
 }
 
+function getAiVoiceRecentQueries() {
+    try {
+        const raw = localStorage.getItem(AI_VOICE_RECENTS_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed.filter(q => typeof q === 'string' && q.trim().length >= 2) : [];
+    } catch (e) {
+        return [];
+    }
+}
+
+function saveAiVoiceRecentQuery(rawText) {
+    const cleaned = String(rawText || '').trim();
+    if (cleaned.length < 2) return;
+    try {
+        const existing = getAiVoiceRecentQueries();
+        const lower = cleaned.toLowerCase();
+        const next = [cleaned, ...existing.filter(q => q.toLowerCase() !== lower)].slice(0, 5);
+        localStorage.setItem(AI_VOICE_RECENTS_KEY, JSON.stringify(next));
+    } catch (e) {}
+    renderAiVoiceRecentQueries();
+}
+
+function clearAiVoiceRecentQueries() {
+    try {
+        localStorage.removeItem(AI_VOICE_RECENTS_KEY);
+    } catch (e) {}
+    renderAiVoiceRecentQueries();
+}
+
+function renderAiVoiceRecentQueries() {
+    const section = document.getElementById('aiVoiceRecentQueriesSection');
+    const list = document.getElementById('aiVoiceRecentQueriesList');
+    if (!section || !list) return;
+    const queries = getAiVoiceRecentQueries();
+    if (queries.length === 0) {
+        section.classList.add('hidden');
+        list.innerHTML = '';
+        return;
+    }
+    section.classList.remove('hidden');
+    list.innerHTML = queries.map(q => {
+        const safeQ = escapeAiHtml(q);
+        const label = q.length > 36 ? q.slice(0, 36) + '…' : q;
+        return `<button type="button" data-query="${safeQ}" onclick="setAiVoiceSample(this.dataset.query)"
+            class="px-2.5 py-1 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/15 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 transition border border-emerald-500/25 cursor-pointer max-w-full truncate">
+            🕘 ${escapeAiHtml(label)}
+        </button>`;
+    }).join('');
+}
+
 function reAnalyzeAiVoiceWithGemini() {
     analyzeAiVoiceText(true);
 }
 
 // Call Google Gemini API to analyze Thai natural text / voice transcription (with Smart Cache integration)
 async function analyzeAiVoiceText(forceRefresh = false) {
+    if (_isAnalyzingVoice) return;
+
     const textInput = document.getElementById('aiVoiceTextInput');
     const text = (textInput?.value || '').trim();
 
     if (!text) {
-        alert('กรุณาพิมพ์หรือพูดชื่อเมนูอาหารก่อนกดวิเคราะห์ครับ');
+        notifyAiMessage('กรุณาพิมพ์หรือพูดชื่อเมนูอาหารก่อนกดวิเคราะห์ครับ');
         textInput?.focus();
         return;
     }
 
     cancelPendingAiVoiceAnalysis();
     const reqId = _voiceAnalysisRequestId;
+    setAiVoiceAnalyzeBusy(true);
 
     // Step 1: Check Smart Cache first (unless user explicitly requests re-analysis)
     if (!forceRefresh) {
@@ -1765,6 +1873,8 @@ async function analyzeAiVoiceText(forceRefresh = false) {
             if (reqId !== _voiceAnalysisRequestId) return;
             if (cachedMatch && cachedMatch.data) {
                 // Instant cache hit! No daily quota consumed, zero Gemini tokens spent!
+                saveAiVoiceRecentQuery(text);
+                setAiVoiceAnalyzeBusy(false);
                 renderAiVoiceResultView(cachedMatch.data, false, true);
                 return;
             }
@@ -1776,14 +1886,16 @@ async function analyzeAiVoiceText(forceRefresh = false) {
 
     // Safeguard 1: Auth check on Production
     if (!window.currentUser && !isUatEnvironment()) {
-        alert('กรุณาเข้าสู่ระบบด้วย Google ก่อนใช้งานฟีเจอร์ AI Voice ครับ');
+        setAiVoiceAnalyzeBusy(false);
+        notifyAiMessage('กรุณาเข้าสู่ระบบด้วย Google ก่อนใช้งานฟีเจอร์ AI Voice ครับ');
         openAiSnapModal('voice');
         return;
     }
 
     // Safeguard 2: Quota check
     if (isAiQuotaExceeded()) {
-        alert('คุณใช้โควตา AI ประจำวันครบ 15/15 ครั้งแล้ว โควตาจะรีเซ็ตใหม่ในวันพรุ่งนี้เวลา 00:00 น.');
+        setAiVoiceAnalyzeBusy(false);
+        notifyAiMessage('คุณใช้โควตา AI ประจำวันครบ 15/15 ครั้งแล้ว โควตาจะรีเซ็ตใหม่ในวันพรุ่งนี้เวลา 00:00 น.');
         openAiSnapModal('voice');
         return;
     }
@@ -1797,25 +1909,20 @@ async function analyzeAiVoiceText(forceRefresh = false) {
 
     const apiKey = getGeminiApiKey();
 
-    // If NO API key is entered, use realistic Demo Simulation
+    // If NO API key is entered, use realistic Demo Simulation (do NOT pollute Smart Cache or consume quota)
     if (!apiKey) {
         setTimeout(() => {
             if (reqId !== _voiceAnalysisRequestId) return;
             const demoResult = simulateDemoVoiceTextAnalysis(text);
-            incrementAiScanUsage();
-            saveAiFoodSmartCache(text, demoResult);
+            saveAiVoiceRecentQuery(text);
+            setAiVoiceAnalyzeBusy(false);
             renderAiVoiceResultView(demoResult, true, false);
         }, 1100);
         return;
     }
 
     // Call Real Gemini API with Multi-Model Fallback Chain
-    const candidateModels = [
-        'gemini-3.5-flash-lite',
-        'gemini-3.1-flash-lite',
-        'gemini-flash-lite-latest',
-        'gemini-3.8-flash'
-    ];
+    const candidateModels = AI_CANDIDATE_MODELS;
 
     const currentTimeStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
     const promptText = `
@@ -1935,18 +2042,30 @@ async function analyzeAiVoiceText(forceRefresh = false) {
     if (parsedResult && parsedResult.items && parsedResult.items.length > 0) {
         incrementAiScanUsage();
         saveAiFoodSmartCache(text, parsedResult);
+        saveAiVoiceRecentQuery(text);
+        setAiVoiceAnalyzeBusy(false);
         renderAiVoiceResultView(parsedResult, false, false);
     } else {
         console.warn('Gemini Voice parse failed, falling back to heuristic simulation:', lastError);
         const fallback = simulateDemoVoiceTextAnalysis(text);
-        incrementAiScanUsage();
-        saveAiFoodSmartCache(text, fallback);
+        saveAiVoiceRecentQuery(text);
+        setAiVoiceAnalyzeBusy(false);
         renderAiVoiceResultView(fallback, true, false);
+        notifyAiMessage('⚠️ AI เชื่อมต่อช้า ชั่วคราวจึงใช้ผลประเมินเบื้องต้น (ไม่หักโควตา)');
     }
 }
 
 // Render multi-item analyzed result view
 function renderAiVoiceResultView(resultData, isDemo = false, isCache = false) {
+    if (Array.isArray(resultData?.items)) {
+        resultData.items.forEach(it => {
+            if (it._baseCal === undefined) it._baseCal = Math.round(Number(it.cal) || 0);
+            if (it._baseP === undefined) it._baseP = Math.round(Number(it.p) || 0);
+            if (it._baseC === undefined) it._baseC = Math.round(Number(it.c) || 0);
+            if (it._baseF === undefined) it._baseF = Math.round(Number(it.f) || 0);
+            if (!it._portion) it._portion = 1;
+        });
+    }
     _currentAiVoiceResult = resultData;
     window._currentAiVoiceResult = _currentAiVoiceResult;
     window._aiVoiceCurrentResult = _currentAiVoiceResult;
@@ -2025,24 +2144,35 @@ function renderAiVoiceItemsList() {
         const p = Math.round(Number(it.p) || 0);
         const c = Math.round(Number(it.c) || 0);
         const f = Math.round(Number(it.f) || 0);
-        const serving = it.servingSize || '1 ที่';
+        const safeName = escapeAiHtml(it.foodName || 'เมนูอาหาร');
+        const safeServing = escapeAiHtml(it.servingSize || '1 ที่');
+        const portion = Number(it._portion) || 1;
         const isFav = Array.isArray(window.state?.favorites) && window.state.favorites.includes(it.foodName);
         const inCustom = Array.isArray(window.state?.customPresets) && window.state.customPresets.some(x => x.name.toLowerCase() === (it.foodName || '').toLowerCase());
+        const portionButtons = [0.5, 1, 1.5, 2].map(m => {
+            const active = portion === m;
+            return `<button type="button" onclick="setAiVoiceItemPortion(${idx}, ${m})"
+                class="px-1.5 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${active ? 'bg-purple-600 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300 hover:bg-purple-500/15 hover:text-purple-600'}">${m}x</button>`;
+        }).join('');
 
         return `
             <div class="p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 flex items-start justify-between gap-2 shadow-2xs">
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1.5 flex-wrap">
-                        <span class="font-bold text-slate-800 dark:text-slate-100 text-xs">${it.foodName}</span>
+                        <span class="font-bold text-slate-800 dark:text-slate-100 text-xs">${safeName}</span>
                         ${isFav ? '<span class="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold">⭐ โปรด</span>' : ''}
                         ${inCustom ? '<span class="text-[9px] px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 font-bold">💾 ในคลัง</span>' : ''}
                     </div>
-                    <div class="text-[10px] text-slate-400 mt-0.5">ขนาดเสิร์ฟ: ${serving}</div>
+                    <div class="text-[10px] text-slate-400 mt-0.5">ขนาดเสิร์ฟ: ${safeServing}</div>
                     <div class="flex items-center gap-2 mt-1 text-[11px] flex-wrap">
                         <span class="font-black text-purple-600 dark:text-purple-400">${cal} kcal</span>
                         <span class="text-rose-500 font-semibold text-[10px]">P:${p}g</span>
                         <span class="text-amber-500 font-semibold text-[10px]">C:${c}g</span>
                         <span class="text-sky-500 font-semibold text-[10px]">F:${f}g</span>
+                    </div>
+                    <div class="flex items-center gap-1 mt-1.5">
+                        <span class="text-[10px] text-slate-400 mr-0.5">สัดส่วน:</span>
+                        ${portionButtons}
                     </div>
                 </div>
                 <div class="flex items-center gap-1 shrink-0 pt-0.5">
@@ -2065,6 +2195,18 @@ function renderAiVoiceItemsList() {
             </div>
         `;
     }).join('');
+}
+
+function setAiVoiceItemPortion(index, mult) {
+    if (!_currentAiVoiceResult || !_currentAiVoiceResult.items || !_currentAiVoiceResult.items[index]) return;
+    const m = Number(mult) || 1;
+    const item = _currentAiVoiceResult.items[index];
+    item._portion = m;
+    item.cal = Math.round((Number(item._baseCal) || 0) * m);
+    item.p = Math.round((Number(item._baseP) || 0) * m);
+    item.c = Math.round((Number(item._baseC) || 0) * m);
+    item.f = Math.round((Number(item._baseF) || 0) * m);
+    renderAiVoiceItemsList();
 }
 
 function removeAiVoiceResultItem(index) {
@@ -2112,77 +2254,85 @@ function resetAiVoiceState(options) {
     if (focusInput && input) {
         input.focus();
     }
+    setAiVoiceSaveBusy(false);
+    renderAiVoiceRecentQueries();
 }
 
 function saveAiVoiceAnalyzedMeals() {
+    if (_isSavingVoiceMeals) return;
     if (!_currentAiVoiceResult || !_currentAiVoiceResult.items || _currentAiVoiceResult.items.length === 0) {
-        alert('ไม่พบรายการอาหารที่สามารถบันทึกได้ครับ');
+        notifyAiMessage('ไม่พบรายการอาหารที่สามารถบันทึกได้ครับ');
         return;
     }
 
     if (!window.state) {
-        alert('เกิดข้อผิดพลาด: ไม่พบ state ของระบบ');
+        notifyAiMessage('เกิดข้อผิดพลาด: ไม่พบ state ของระบบ');
         return;
     }
 
-    const selectMeal = document.getElementById('aiVoiceMealSelect');
-    const meal = selectMeal ? selectMeal.value : 'lunch';
-    const dStr = window.state.selectedDate || getTodayIsoDate();
+    setAiVoiceSaveBusy(true);
+    try {
+        const selectMeal = document.getElementById('aiVoiceMealSelect');
+        const meal = selectMeal ? selectMeal.value : 'lunch';
+        const dStr = window.state.selectedDate || getTodayIsoDate();
 
-    if (!window.state.logsByDate) window.state.logsByDate = {};
-    if (!window.state.logsByDate[dStr]) window.state.logsByDate[dStr] = [];
+        if (!window.state.logsByDate) window.state.logsByDate = {};
+        if (!window.state.logsByDate[dStr]) window.state.logsByDate[dStr] = [];
 
-    const nowTimeStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
-    const items = _currentAiVoiceResult.items;
+        const nowTimeStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+        const items = _currentAiVoiceResult.items;
 
-    items.forEach((item, idx) => {
-        const cal = Math.round(Number(item.cal) || 0);
-        const p = Math.round(Number(item.p) || 0);
-        const c = Math.round(Number(item.c) || 0);
-        const f = Math.round(Number(item.f) || 0);
-        const uniqueId = 'aiv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7) + '_' + idx;
+        items.forEach((item, idx) => {
+            const cal = Math.round(Number(item.cal) || 0);
+            const p = Math.round(Number(item.p) || 0);
+            const c = Math.round(Number(item.c) || 0);
+            const f = Math.round(Number(item.f) || 0);
+            const uniqueId = 'aiv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7) + '_' + idx;
 
-        const newLogItem = {
-            id: uniqueId,
-            name: item.foodName || 'เมนูอาหาร (AI)',
-            cal,
-            p,
-            c,
-            f,
-            portion: 1,
-            baseCal: cal,
-            baseP: p,
-            baseC: c,
-            baseF: f,
-            time: nowTimeStr,
-            meal,
-            servingSize: item.servingSize || '1 ที่',
-            timestamp: Date.now() + idx,
-            source: 'ai_voice_text'
-        };
+            const newLogItem = {
+                id: uniqueId,
+                name: item.foodName || 'เมนูอาหาร (AI)',
+                cal,
+                p,
+                c,
+                f,
+                portion: Number(item._portion) || 1,
+                baseCal: Math.round(Number(item._baseCal ?? cal)),
+                baseP: Math.round(Number(item._baseP ?? p)),
+                baseC: Math.round(Number(item._baseC ?? c)),
+                baseF: Math.round(Number(item._baseF ?? f)),
+                time: nowTimeStr,
+                meal,
+                servingSize: item.servingSize || '1 ที่',
+                timestamp: Date.now() + idx,
+                source: 'ai_voice_text'
+            };
 
-        window.state.logsByDate[dStr].push(newLogItem);
-        recordAiScanAuditLog({
-            foodName: newLogItem.name,
-            cal,
-            p,
-            c,
-            f,
-            servingSize: newLogItem.servingSize
+            window.state.logsByDate[dStr].push(newLogItem);
+            recordAiScanAuditLog({
+                foodName: newLogItem.name,
+                cal,
+                p,
+                c,
+                f,
+                servingSize: newLogItem.servingSize
+            });
         });
-    });
 
-    if (window.saveState) window.saveState();
-    if (window.renderAll) window.renderAll();
-    if (window.triggerCloudSync) window.triggerCloudSync(false);
+        if (window.saveState) window.saveState();
+        if (window.renderAll) window.renderAll();
+        if (window.triggerCloudSync) window.triggerCloudSync(false);
 
-    const savedCount = items.length;
-    const savedTotalCal = _currentAiVoiceResult.totalCal || 0;
+        const savedCount = items.length;
+        const savedTotalCal = _currentAiVoiceResult.totalCal || 0;
 
-    closeAiSnapModal();
-    resetAiVoiceState({ clearText: true, focusInput: false });
-    if (window.showToast) {
-        window.showToast(`🎙️ บันทึก ${savedCount} เมนู (${savedTotalCal} kcal) ด้วย AI สำเร็จแล้ว!`);
+        closeAiSnapModal();
+        resetAiVoiceState({ clearText: true, focusInput: false });
+        if (window.showToast) {
+            window.showToast(`🎙️ บันทึก ${savedCount} เมนู (${savedTotalCal} kcal) ด้วย AI สำเร็จแล้ว!`);
+        }
+    } finally {
+        setAiVoiceSaveBusy(false);
     }
 }
 
@@ -2238,3 +2388,7 @@ window.updateAiSnapCustomButton = updateAiSnapCustomButton;
 window.toggleAiVoiceItemFavorite = toggleAiVoiceItemFavorite;
 window.saveAiVoiceItemToCustomFood = saveAiVoiceItemToCustomFood;
 window.saveAllAiVoiceItemsToLibrary = saveAllAiVoiceItemsToLibrary;
+window.escapeAiHtml = escapeAiHtml;
+window.setAiVoiceItemPortion = setAiVoiceItemPortion;
+window.clearAiVoiceRecentQueries = clearAiVoiceRecentQueries;
+window.renderAiVoiceRecentQueries = renderAiVoiceRecentQueries;

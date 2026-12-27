@@ -921,6 +921,35 @@ server.listen(PORT, async () => {
             throw new Error('Multi-item parser failed to detect at least 2 items or sum calories');
         }
 
+        // 6b. Test per-item portion multiplier (2x -> back to 1x) & HTML escaping helper
+        const portionAndEscapeTest = await evalJs(`(() => {
+            const baseItemCal = Math.round(Number(window._currentAiVoiceResult.items[0].cal) || 0);
+            const baseTotalCal = parseInt((document.getElementById('aiVoiceTotalCal').textContent || '0').replace(/,/g, ''), 10) || 0;
+            window.setAiVoiceItemPortion(0, 2);
+            const doubledItemCal = Math.round(Number(window._currentAiVoiceResult.items[0].cal) || 0);
+            const doubledTotalCal = parseInt((document.getElementById('aiVoiceTotalCal').textContent || '0').replace(/,/g, ''), 10) || 0;
+            const portionSet = window._currentAiVoiceResult.items[0]._portion === 2;
+            window.setAiVoiceItemPortion(0, 1);
+            const restoredItemCal = Math.round(Number(window._currentAiVoiceResult.items[0].cal) || 0);
+            const escaped = window.escapeAiHtml('<img onerror=1>');
+            return {
+                baseItemCal,
+                doubledItemCal,
+                doubledTotalCal,
+                baseTotalCal,
+                portionSet,
+                restoredItemCal,
+                escapeOk: !escaped.includes('<') && !escaped.includes('>') && escaped.includes('&lt;') && escaped.includes('&gt;')
+            };
+        })()`);
+        console.log('Voice portion multiplier & XSS escape verified:', portionAndEscapeTest);
+        if (!portionAndEscapeTest.portionSet ||
+            portionAndEscapeTest.doubledItemCal !== portionAndEscapeTest.baseItemCal * 2 ||
+            portionAndEscapeTest.restoredItemCal !== portionAndEscapeTest.baseItemCal ||
+            !portionAndEscapeTest.escapeOk) {
+            throw new Error('Voice portion multiplier or escapeAiHtml check failed: ' + JSON.stringify(portionAndEscapeTest));
+        }
+
         // 7. Delete an item from result list
         const initialVoiceCount = voiceResultData.itemCount;
         await evalJs('removeAiVoiceResultItem(1)');
@@ -941,17 +970,19 @@ server.listen(PORT, async () => {
             throw new Error('saveAiVoiceAnalyzedMeals failed to log meals to state or close modal');
         }
 
-        // 9. Re-open voice mode and verify previous state & input are cleanly reset
+        // 9. Re-open voice mode and verify previous state & input are cleanly reset + recent queries shown
         await evalJs('openAiSnapModal("voice")');
         const reopenResetState = await evalJs(`(() => ({
             textVal: document.getElementById('aiVoiceTextInput')?.value,
             inputVisible: !document.getElementById('aiVoiceInputState')?.classList.contains('hidden'),
             resultHidden: document.getElementById('aiVoiceResultState')?.classList.contains('hidden'),
-            resultVarsCleared: window._currentAiVoiceResult === null && window._aiVoiceCurrentResult === null
+            resultVarsCleared: window._currentAiVoiceResult === null && window._aiVoiceCurrentResult === null,
+            recentsVisible: !document.getElementById('aiVoiceRecentQueriesSection')?.classList.contains('hidden'),
+            recentsCount: document.querySelectorAll('#aiVoiceRecentQueriesList button').length
         }))()`);
         console.log('Voice mode reset on reopen verified:', reopenResetState);
-        if (reopenResetState.textVal !== '' || !reopenResetState.inputVisible || !reopenResetState.resultHidden || !reopenResetState.resultVarsCleared) {
-            throw new Error('Voice mode did not cleanly reset on reopen: ' + JSON.stringify(reopenResetState));
+        if (reopenResetState.textVal !== '' || !reopenResetState.inputVisible || !reopenResetState.resultHidden || !reopenResetState.resultVarsCleared || !reopenResetState.recentsVisible || reopenResetState.recentsCount < 1) {
+            throw new Error('Voice mode did not cleanly reset or show recent queries on reopen: ' + JSON.stringify(reopenResetState));
         }
         await evalJs('closeAiSnapModal()');
         await new Promise(r => setTimeout(r, 350));

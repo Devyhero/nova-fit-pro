@@ -750,12 +750,24 @@
                             <p class="text-xs text-slate-400">บันทึกประวัติการพัฒนาสถาปัตยกรรมระบบ, ฟังก์ชันแอดมิน, ความปลอดภัย และโครงสร้างฐานข้อมูล</p>
                         </div>
                         <span class="px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-mono text-xs font-bold">
-                            Current Version: v5.9.38
+                            Current Version: v5.9.39
                         </span>
                     </div>
 
                     <!-- Changelog Entries List -->
                     <div class="space-y-3.5 text-xs">
+                        <!-- Release: v5.9.39 -->
+                        <div class="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-cyan-500/10 border border-emerald-500/30 space-y-2">
+                            <div class="flex items-center justify-between flex-wrap gap-2">
+                                <span class="font-bold text-emerald-600 dark:text-emerald-400 text-sm">🎙️ v5.9.39 (AI Voice/Text Hardening, State Reset, Portion Multiplier & Recent Queries)</span>
+                                <span class="text-slate-400 font-mono text-[11px]">27 ธ.ค. 2026</span>
+                            </div>
+                            <ul class="list-disc list-inside text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed">
+                                <li><b>🧹 State Reset & Request Cancellation:</b> อัปเกรด <code>resetAiVoiceState(options)</code> ให้ล้างค่า textarea, result state, badges, และเรียกอัตโนมัติใน <code>openAiSnapModal()</code> / <code>saveAiVoiceAnalyzedMeals()</code> พร้อม <code>AbortController</code> + request ID guard ป้องกัน stale async response</li>
+                                <li><b>🛡️ Security, Cache & Double-Submit Hardening:</b> เพิ่ม <code>escapeAiHtml()</code> กัน XSS ใน <code>renderAiVoiceItemsList()</code>, หยุดบันทึกผลจำลองลง Smart Cache และไม่หักโควตาเมื่อเป็น Demo fallback, เพิ่ม busy/disabled lock ใน <code>analyzeAiVoiceText()</code> และ <code>saveAiVoiceAnalyzedMeals()</code>, ปรับ Auth/Quota gate ให้ครอบคลุมแท็บ Voice และเปลี่ยน <code>alert()</code> เป็น <code>showToast()</code></li>
+                                <li><b>⚙️ Deduplication & UX Upgrades:</b> รวม <code>AI_CANDIDATE_MODELS</code> ไว้ที่เดียว, เพิ่ม per-item portion multiplier (<code>0.5x / 1x / 1.5x / 2x</code>) พร้อมบันทึก <code>portion</code>/<code>base*</code> ลง diary, เพิ่ม Recent Queries persistence (<code>novafit_ai_voice_recents</code>) สูงสุด 5 รายการ, คีย์ลัด <code>Ctrl/Cmd + Enter</code>, ประกาศ <code>let _speechBaseText = ''</code> และจัดกลุ่ม legacy Web Speech stubs ให้ชัดเจน</li>
+                            </ul>
+                        </div>
                         <!-- Release: v5.9.38 -->
                         <div class="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-cyan-500/10 border border-emerald-500/30 space-y-2">
                             <div class="flex items-center justify-between flex-wrap gap-2">
@@ -2379,7 +2391,7 @@
     <div id="toastContainer" class="fixed bottom-6 left-1/2 -translate-x-1/2 sm:left-auto sm:right-5 sm:translate-x-0 z-[100001] flex flex-col items-center sm:items-end gap-2 pointer-events-none max-w-[92vw] w-auto"></div>
 
     <!-- Admin Logic Script -->
-    <script type="module" src="admin.js?v=5.9.38"></script>
+    <script type="module" src="admin.js?v=5.9.39"></script>
 
 </body>
 
