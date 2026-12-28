@@ -1957,6 +1957,14 @@ window.APP_VERSION = APP_VERSION;
             const remWaterGlasses = Math.max(0, targets.waterTargetGlasses - waterGlasses);
             const remWaterMl = remWaterGlasses * 250;
 
+            if (typeof window.syncHealthNavAndHero === 'function') {
+                window.syncHealthNavAndHero({
+                    dStr, sumCal, sumP, sumC, sumF,
+                    remCal, remP, remC, remF,
+                    burnedCal, waterGlasses, targets
+                });
+            }
+
             const waterBadgeHtml = remWaterGlasses > 0
                 ? `<span class="px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-400 font-semibold">💧 น้ำดื่มขาด ${remWaterGlasses} แก้ว (${remWaterMl.toLocaleString()} มล.)</span>`
                 : `<span class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-500 font-semibold">✓ น้ำดื่มครบเป้า</span>`;

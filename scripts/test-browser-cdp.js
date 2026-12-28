@@ -3401,6 +3401,60 @@ server.listen(PORT, async () => {
             throw new Error('Test 58: BMI Health Engine verification failed: ' + JSON.stringify(bmiEngineTest));
         }
 
+        // Test 59: Health-First Hero, 7-Day Date Strip & Mobile Bottom Nav + Quick Log Sheet
+        console.log('--- Test 59: Health-First Hero, 7-Day Date Strip & Mobile Bottom Nav ---');
+        const healthNavTest = await evalJs(`(() => {
+            const stripBtns = Array.from(document.querySelectorAll('#nfWeekDateStrip button'));
+            const has7Days = stripBtns.length === 7;
+            const prevBtn = stripBtns[0];
+            const prevIso = prevBtn ? prevBtn.getAttribute('data-date-iso') : '';
+            if (prevBtn) prevBtn.click();
+            const switchedOk = prevIso !== '' && state.selectedDate === prevIso;
+            goToToday();
+
+            const heroEl = document.getElementById('nfRemainingHero');
+            const remValText = (document.getElementById('nfRemCalValue')?.textContent || '').trim();
+            const hasHero = !!heroEl && remValText.length > 0;
+
+            const navBtns = document.querySelectorAll('#nfBottomNav button').length;
+            openQuickLogSheet();
+            const sheet = document.getElementById('nfQuickLogSheet');
+            const sheetOpen = !!sheet && !sheet.classList.contains('hidden') && sheet.classList.contains('modal-open');
+
+            const waterBefore = state.waterByDate[state.selectedDate] || 0;
+            quickAddWaterFromSheet();
+            const waterAfter = state.waterByDate[state.selectedDate] || 0;
+            const sheetWaterText = (document.getElementById('nfSheetWaterCount')?.textContent || '').trim();
+
+            closeQuickLogSheet();
+            const sheetClosing = !!sheet && !sheet.classList.contains('modal-open');
+            const noHorizontalOverflow = document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+
+            return {
+                has7Days,
+                switchedOk,
+                hasHero,
+                remValText,
+                navBtns,
+                sheetOpen,
+                waterIncremented: waterAfter === waterBefore + 1,
+                sheetWaterText,
+                sheetClosing,
+                noHorizontalOverflow
+            };
+        })()`);
+        console.log('Health-First Hero & Bottom Nav verified:', healthNavTest);
+        if (!healthNavTest.has7Days ||
+            !healthNavTest.switchedOk ||
+            !healthNavTest.hasHero ||
+            healthNavTest.navBtns !== 5 ||
+            !healthNavTest.sheetOpen ||
+            !healthNavTest.waterIncremented ||
+            !healthNavTest.sheetClosing ||
+            !healthNavTest.noHorizontalOverflow) {
+            throw new Error('Test 59: Health-First Hero & Bottom Nav verification failed: ' + JSON.stringify(healthNavTest));
+        }
+
         ws.close();
         console.log('========================================');
         console.log('🎉 ALL BROWSER CDP INTEGRATION TESTS PASSED 100%!');

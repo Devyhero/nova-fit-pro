@@ -19,6 +19,7 @@ const PRECACHE_ASSETS = [
     './daily-report.js',
     './data-backup.js',
     './quick-add.js',
+    './health-nav.js',
     './pet-companion.js',
     './nutrition-scanner.js',
     './mascot-companion.js',
