@@ -3501,6 +3501,86 @@ server.listen(PORT, async () => {
             throw new Error('Test 59: Health-First Hero & Bottom Nav verification failed: ' + JSON.stringify(healthNavTest));
         }
 
+        // Test 60: Step 3 Health Depth (7-Day Weight Trend, Daily Check-in & WHO Sugar/Sodium Guardrail)
+        console.log('--- Test 60: Step 3 Health Depth (Weight Trend, Check-in & Guardrails) ---');
+        const step3Test = await evalJs(`(() => {
+            const today = getTodayStr();
+            const addDays = (iso, delta) => {
+                const d = new Date(iso + 'T00:00:00');
+                d.setDate(d.getDate() + delta);
+                const y = d.getFullYear();
+                const m = String(d.getMonth() + 1).padStart(2, '0');
+                const day = String(d.getDate()).padStart(2, '0');
+                return y + '-' + m + '-' + day;
+            };
+
+            const origWeights = Object.assign({}, state.weightsByDate || {});
+            const origLogs = (state.logsByDate && state.logsByDate[today]) ? state.logsByDate[today].slice() : [];
+            const origCheckIn = state.checkInByDate ? Object.assign({}, state.checkInByDate) : {};
+
+            // 1. Test 7-day moving average weight trend
+            state.weightsByDate = Object.assign({}, origWeights, {
+                [addDays(today, -10)]: 71.2,
+                [addDays(today, -8)]: 70.8,
+                [addDays(today, -3)]: 70.4,
+                [today]: 70.0
+            });
+            state.selectedDate = today;
+            renderAll();
+            const trend = window.computeWeightTrend7d(today);
+            const trendCardText = document.getElementById('nfWeightTrendCard')?.textContent || '';
+
+            // 2. Test 1-tap sleep/energy check-in & score
+            window.setDailyHealthCheckIn('sleep', 'low');
+            window.setDailyHealthCheckIn('energy', 'normal');
+            const savedCheckIn = state.checkInByDate && state.checkInByDate[today];
+            const adviceText = document.getElementById('nfCheckInAdviceText')?.textContent || '';
+            const scoreText = document.getElementById('nfDailyHealthScoreBadge')?.textContent || '';
+
+            // 3. Test WHO sugar & sodium guardrail
+            if (!state.logsByDate[today]) state.logsByDate[today] = [];
+            state.logsByDate[today].push({
+                id: 'test_guardrail_1',
+                name: 'ชาเขียวทดสอบ',
+                cal: 120, p: 1, c: 20, f: 0,
+                sugar: 18, sodium: 1200,
+                meal: 'snack', portion: 1
+            });
+            renderAll();
+            const guardrailRow = document.getElementById('nfHealthGuardrailRow');
+            const guardrailVisible = !!guardrailRow && !guardrailRow.classList.contains('hidden');
+            const sugarText = document.getElementById('nfGuardrailSugar')?.textContent || '';
+            const sodiumText = document.getElementById('nfGuardrailSodium')?.textContent || '';
+
+            // Restore test fixtures cleanly
+            state.weightsByDate = origWeights;
+            state.logsByDate[today] = origLogs;
+            state.checkInByDate = origCheckIn;
+            renderAll();
+
+            return {
+                trendOk: trend.currentAvg === 70.2 && trend.prevAvg === 71 && trend.deltaKg === -0.8,
+                trendCardHasAvg: trendCardText.includes('70.2'),
+                checkInOk: savedCheckIn && savedCheckIn.sleep === 'low' && savedCheckIn.energy === 'normal',
+                adviceOk: adviceText.includes('6 ชม.'),
+                scoreOk: scoreText.includes('สมดุลสุขภาพ'),
+                guardrailVisible,
+                sugarOk: sugarText.includes('18'),
+                sodiumOk: sodiumText.includes('1,200')
+            };
+        })()`);
+        console.log('Step 3 Health Depth verified:', step3Test);
+        if (!step3Test.trendOk ||
+            !step3Test.trendCardHasAvg ||
+            !step3Test.checkInOk ||
+            !step3Test.adviceOk ||
+            !step3Test.scoreOk ||
+            !step3Test.guardrailVisible ||
+            !step3Test.sugarOk ||
+            !step3Test.sodiumOk) {
+            throw new Error('Test 60: Step 3 Health Depth verification failed: ' + JSON.stringify(step3Test));
+        }
+
         ws.close();
         console.log('========================================');
         console.log('🎉 ALL BROWSER CDP INTEGRATION TESTS PASSED 100%!');

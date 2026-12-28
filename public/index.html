@@ -999,8 +999,16 @@
             class="nf-card bg-white dark:bg-slate-800 p-3.5 sm:p-4 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-700/80">
             <div class="flex flex-wrap items-center justify-between gap-2.5">
                 <div class="min-w-0">
-                    <h2 class="text-sm sm:text-base font-bold flex items-center gap-1.5">
-                        📅 เลือกวันและบันทึกข้อมูล
+                    <h2 class="text-sm sm:text-base font-bold flex items-center gap-2">
+                        <span class="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center shrink-0">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="4" width="18" height="18" rx="2" />
+                                <line x1="16" y1="2" x2="16" y2="6" />
+                                <line x1="8" y1="2" x2="8" y2="6" />
+                                <line x1="3" y1="10" x2="21" y2="10" />
+                            </svg>
+                        </span>
+                        <span>เลือกวันและบันทึกข้อมูล</span>
                     </h2>
                     <p id="lblThaiDate" class="text-xs sm:text-sm text-emerald-600 dark:text-emerald-400 font-medium mt-0.5 truncate"></p>
                 </div>
@@ -1066,7 +1074,16 @@
                 <section id="card_target" class="nf-card bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-700/80 space-y-5">
                 <div class="flex items-center justify-between flex-wrap gap-2">
                     <div class="flex items-center gap-2 flex-wrap">
-                        <h2 class="text-base sm:text-lg font-bold">🎯 เป้าหมายและสถานะวันนี้</h2>
+                        <h2 class="text-base sm:text-lg font-bold flex items-center gap-2">
+                            <span class="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="9" />
+                                    <circle cx="12" cy="12" r="5" />
+                                    <circle cx="12" cy="12" r="1.5" />
+                                </svg>
+                            </span>
+                            <span>เป้าหมายและสถานะวันนี้</span>
+                        </h2>
                         <span id="heroDayTypeBadge"
                             class="text-xs px-2.5 py-0.5 rounded-full font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
                             🏋️ วันซ้อม (มาตรฐาน)
@@ -1364,6 +1381,44 @@
                         <span id="nfQuickPetVal" class="text-xs font-bold text-amber-600 dark:text-amber-400 truncate">ดูคู่หู</span>
                     </button>
                 </div>
+
+                <!-- Step 3: 1-Tap Daily Health Check-in (Sleep + Energy), Balance Score & WHO Sugar/Sodium Guardrail -->
+                <div id="nfDailyCheckInBar" class="p-3 rounded-2xl bg-slate-50/80 dark:bg-slate-700/35 border border-slate-200/70 dark:border-slate-700/70 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <span class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                            </svg>
+                            <span>เช็กอินสุขภาพวันนี้</span>
+                        </span>
+                        <span id="nfDailyHealthScoreBadge" class="text-[10px] px-2 py-0.5 rounded-full font-bold tabular-nums bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300">สมดุลสุขภาพ 0/100</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-slate-500 dark:text-slate-400 font-semibold shrink-0 w-12">การนอน</span>
+                            <button type="button" data-checkin-field="sleep" data-checkin-val="low" aria-pressed="false" onclick="setDailyHealthCheckIn('sleep','low')"
+                                class="px-2 py-1 rounded-lg border font-semibold transition active:scale-95 cursor-pointer bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">&lt;6 ชม.</button>
+                            <button type="button" data-checkin-field="sleep" data-checkin-val="optimal" aria-pressed="false" onclick="setDailyHealthCheckIn('sleep','optimal')"
+                                class="px-2 py-1 rounded-lg border font-semibold transition active:scale-95 cursor-pointer bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">7-8 ชม.</button>
+                            <button type="button" data-checkin-field="sleep" data-checkin-val="high" aria-pressed="false" onclick="setDailyHealthCheckIn('sleep','high')"
+                                class="px-2 py-1 rounded-lg border font-semibold transition active:scale-95 cursor-pointer bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">8+ ชม.</button>
+                        </div>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-slate-500 dark:text-slate-400 font-semibold shrink-0 w-12">พลังงาน</span>
+                            <button type="button" data-checkin-field="energy" data-checkin-val="low" aria-pressed="false" onclick="setDailyHealthCheckIn('energy','low')"
+                                class="px-2 py-1 rounded-lg border font-semibold transition active:scale-95 cursor-pointer bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">เหนื่อย</button>
+                            <button type="button" data-checkin-field="energy" data-checkin-val="normal" aria-pressed="false" onclick="setDailyHealthCheckIn('energy','normal')"
+                                class="px-2 py-1 rounded-lg border font-semibold transition active:scale-95 cursor-pointer bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">ปกติ</button>
+                            <button type="button" data-checkin-field="energy" data-checkin-val="high" aria-pressed="false" onclick="setDailyHealthCheckIn('energy','high')"
+                                class="px-2 py-1 rounded-lg border font-semibold transition active:scale-95 cursor-pointer bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">ฟิต</button>
+                        </div>
+                    </div>
+                    <p id="nfCheckInAdviceText" class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">แตะบันทึกการนอนและพลังงานวันนี้ เพื่อรับคำแนะนำที่เข้ากับสภาพร่างกาย</p>
+                    <div id="nfHealthGuardrailRow" class="hidden pt-2 border-t border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                        <span class="text-slate-500 dark:text-slate-400">น้ำตาลสะสม: <b id="nfGuardrailSugar" class="font-bold tabular-nums text-emerald-600 dark:text-emerald-400">0 / 24g</b></span>
+                        <span class="text-slate-500 dark:text-slate-400">โซเดียมสะสม: <b id="nfGuardrailSodium" class="font-bold tabular-nums text-emerald-600 dark:text-emerald-400">0 / 2,000mg</b></span>
+                    </div>
+                </div>
             </section>
 
                 <!-- Order 2: FOOD SEARCH & SELECTOR (PERMANENTLY EXPANDED FOR INSTANT ACCESS & ZERO FREEZE) -->
@@ -1516,7 +1571,14 @@
                     class="accordion-header p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-800/80 select-none">
                     <div class="flex items-center gap-2">
                         <h2 class="text-base sm:text-lg font-bold flex items-center gap-2">
-                            🍱 รายการมื้ออาหารวันนี้ (<span id="mealCount">0</span> รายการ)
+                            <span class="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 inline-flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M4 3v7a3 3 0 0 0 6 0V3" />
+                                    <path d="M7 3v18" />
+                                    <path d="M17 3c-2 0-3 2-3 5v4h3v9" />
+                                </svg>
+                            </span>
+                            <span>รายการมื้ออาหารวันนี้ (<span id="mealCount">0</span> รายการ)</span>
                         </h2>
                         <span id="icon_section_meals" class="accordion-chevron text-xs text-slate-400">▼</span>
                     </div>
@@ -1541,8 +1603,13 @@
                 <div role="button" tabindex="0" aria-expanded="true" aria-controls="body_section_water" onclick="toggleCardSection('section_water')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_water');}"
                     class="accordion-header p-4 sm:p-5 flex items-center justify-between select-none bg-slate-50/50 dark:bg-slate-800/80 hover:bg-slate-100/60 dark:hover:bg-slate-700/50 transition">
                     <div class="flex items-center gap-2">
-                        <h3 class="text-sm sm:text-base font-bold flex items-center gap-1.5">
-                            💧 เป้าหมายการดื่มน้ำวันนี้
+                        <h3 class="text-sm sm:text-base font-bold flex items-center gap-2">
+                            <span class="w-7 h-7 rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400 inline-flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+                                </svg>
+                            </span>
+                            <span>เป้าหมายการดื่มน้ำวันนี้</span>
                         </h3>
                         <span id="waterCountText" class="text-xs px-2.5 py-0.5 rounded-full font-bold bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/20">0 / 10 แก้ว</span>
                     </div>
@@ -1588,8 +1655,14 @@
                 <div role="button" tabindex="0" aria-expanded="true" aria-controls="body_section_supplements" onclick="toggleCardSection('section_supplements')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_supplements');}"
                     class="accordion-header p-4 sm:p-5 flex items-center justify-between select-none bg-slate-50/50 dark:bg-slate-800/80 hover:bg-slate-100/60 dark:hover:bg-slate-700/50 transition">
                     <div class="flex items-center gap-2">
-                        <h3 class="text-sm sm:text-base font-bold flex items-center gap-1.5">
-                            💊 วิตามิน & อาหารเสริมประจำวัน
+                        <h3 class="text-sm sm:text-base font-bold flex items-center gap-2">
+                            <span class="w-7 h-7 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 inline-flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M10.5 20.5L3.5 13.5a4.95 4.95 0 1 1 7-7l7 7a4.95 4.95 0 1 1-7 7z" />
+                                    <line x1="8.5" y1="8.5" x2="15.5" y2="15.5" />
+                                </svg>
+                            </span>
+                            <span>วิตามิน &amp; อาหารเสริมประจำวัน</span>
                         </h3>
                         <span id="suppProgressBadge"
                             class="text-xs px-2.5 py-0.5 rounded-full font-bold bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
@@ -1631,8 +1704,13 @@
                 <div role="button" tabindex="0" aria-expanded="true" aria-controls="body_section_workout" onclick="toggleCardSection('section_workout')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_workout');}"
                     class="accordion-header p-4 sm:p-5 flex items-center justify-between select-none bg-slate-50/50 dark:bg-slate-800/80 hover:bg-slate-100/60 dark:hover:bg-slate-700/50 transition">
                     <div class="flex items-center gap-2">
-                        <h3 class="text-sm sm:text-base font-bold flex items-center gap-1.5">
-                            🏃 ชั่งน้ำหนัก & บันทึกการเบิร์น
+                        <h3 class="text-sm sm:text-base font-bold flex items-center gap-2">
+                            <span class="w-7 h-7 rounded-lg bg-orange-500/15 text-orange-600 dark:text-orange-400 inline-flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                                </svg>
+                            </span>
+                            <span>ชั่งน้ำหนัก &amp; บันทึกการเบิร์น</span>
                         </h3>
                     </div>
                     <div class="flex items-center gap-2">
@@ -1675,6 +1753,7 @@
                             </button>
                         </div>
                         <div id="weightStatusText" class="text-xs text-slate-500 dark:text-slate-400 pt-0.5 break-words"></div>
+                        <div id="nfWeightTrendCard" class="p-2.5 rounded-xl bg-emerald-500/5 dark:bg-emerald-500/10 border border-emerald-500/20 mt-1"></div>
                     </div>
 
                     <!-- Tab 2: Workout Burn Tracker -->
@@ -1712,8 +1791,15 @@
                 <div role="button" tabindex="0" aria-expanded="true" aria-controls="body_section_analytics" onclick="toggleCardSection('section_analytics')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardSection('section_analytics');}"
                     class="accordion-header p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2 select-none bg-slate-50/50 dark:bg-slate-800/80 hover:bg-slate-100/60 dark:hover:bg-slate-700/50 transition">
                     <div class="flex items-center gap-2 flex-wrap">
-                        <h2 class="text-base sm:text-lg font-bold flex items-center gap-1.5">
-                            📊 สถิติ 7 วันล่าสุด (คลิกสลับวัน)
+                        <h2 class="text-base sm:text-lg font-bold flex items-center gap-2">
+                            <span class="w-7 h-7 rounded-lg bg-purple-500/15 text-purple-600 dark:text-purple-400 inline-flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="18" y1="20" x2="18" y2="10" />
+                                    <line x1="12" y1="20" x2="12" y2="4" />
+                                    <line x1="6" y1="20" x2="6" y2="14" />
+                                </svg>
+                            </span>
+                            <span>สถิติ 7 วันล่าสุด (คลิกสลับวัน)</span>
                         </h2>
                         <span id="weeklyConsistencyBadge"
                             class="px-2.5 py-0.5 rounded-full font-bold text-xs bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">

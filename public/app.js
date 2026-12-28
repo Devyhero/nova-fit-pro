@@ -159,6 +159,7 @@ window.APP_VERSION = APP_VERSION;
             customPresets: [],
             logsByDate: {},
             waterByDate: {},
+            checkInByDate: {},
             streakFreeze: {
                 month: '',
                 shieldsRemaining: 2,
@@ -282,6 +283,7 @@ window.APP_VERSION = APP_VERSION;
                         userAvatarUrl: typeof parsed.userAvatarUrl === 'string' ? parsed.userAvatarUrl : '',
                         logsByDate: parsed.logsByDate || {},
                         waterByDate: parsed.waterByDate || {},
+                        checkInByDate: (parsed.checkInByDate && typeof parsed.checkInByDate === 'object') ? parsed.checkInByDate : {},
                         customPresets: parsed.customPresets || [],
                         mascotCompanion: (parsed.mascotCompanion && typeof parsed.mascotCompanion === 'object') ? {
                             enabled: parsed.mascotCompanion.enabled !== false,

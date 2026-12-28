@@ -1,6 +1,6 @@
 /**
- * NovaFit Pro - Health-First Hero, 7-Day Date Strip & Native Mobile Multi-Tab Nav (Step 1 + Step 2)
- * Standalone module (keeps app.js slim and isolates layout/nav logic).
+ * NovaFit Pro - Health-First Hero, 7-Day Date Strip, Native Mobile Multi-Tab Nav & Step 3 Health Depth
+ * Standalone module (keeps app.js slim and isolates layout/nav/wellness logic).
  * Desktop (>= 1024px) always displays the complete 2-column dashboard via CSS media query.
  */
 (function () {
@@ -34,6 +34,7 @@
 
     let _activeNavTab = 'today';
     let _tabInitialized = false;
+    let _lastCtx = null;
 
     function formatIsoLocal(dateObj) {
         const y = dateObj.getFullYear();
@@ -134,6 +135,276 @@
         }
     }
 
+    // ==========================================
+    // STEP 3A: 7-DAY MOVING AVERAGE WEIGHT TREND
+    // ==========================================
+    function computeWeightTrend7d(anchorIso) {
+        const anchor = anchorIso || window.state?.selectedDate || getTodayIsoSafe();
+        const weightsByDate = window.state?.weightsByDate || {};
+
+        const curStart = addDaysIso(anchor, -6);
+        const prevStart = addDaysIso(anchor, -13);
+        const prevEnd = addDaysIso(anchor, -7);
+
+        const curEntries = [];
+        const prevEntries = [];
+
+        Object.keys(weightsByDate).forEach(dateKey => {
+            const val = Number(weightsByDate[dateKey]);
+            if (!isFinite(val) || val <= 0) return;
+            if (dateKey >= curStart && dateKey <= anchor) {
+                curEntries.push({ date: dateKey, weight: val });
+            } else if (dateKey >= prevStart && dateKey <= prevEnd) {
+                prevEntries.push({ date: dateKey, weight: val });
+            }
+        });
+
+        curEntries.sort((a, b) => a.date.localeCompare(b.date));
+        prevEntries.sort((a, b) => a.date.localeCompare(b.date));
+
+        const avgOf = arr => arr.length === 0
+            ? null
+            : Math.round((arr.reduce((s, x) => s + x.weight, 0) / arr.length) * 10) / 10;
+
+        const currentAvg = avgOf(curEntries);
+        const prevAvg = avgOf(prevEntries);
+
+        let deltaKg = null;
+        if (currentAvg !== null && prevAvg !== null) {
+            deltaKg = Math.round((currentAvg - prevAvg) * 10) / 10;
+        } else if (curEntries.length >= 2) {
+            deltaKg = Math.round((curEntries[curEntries.length - 1].weight - curEntries[0].weight) * 10) / 10;
+        }
+
+        return {
+            anchor,
+            currentAvg,
+            currentCount: curEntries.length,
+            prevAvg,
+            prevCount: prevEntries.length,
+            deltaKg
+        };
+    }
+
+    function renderWeightTrendCard(dStr) {
+        const card = document.getElementById('nfWeightTrendCard');
+        if (!card) return;
+
+        const trend = computeWeightTrend7d(dStr);
+        if (trend.currentAvg === null) {
+            card.innerHTML = `
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-lg bg-slate-200/70 dark:bg-slate-700 flex items-center justify-center shrink-0">
+                        <svg class="w-3.5 h-3.5 text-slate-500 dark:text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                        </svg>
+                    </span>
+                    <span>บันทึกน้ำหนักอย่างน้อย 2 วันในรอบสัปดาห์ เพื่อคำนวณเส้นแนวโน้มเฉลี่ย 7 วัน</span>
+                </div>
+            `;
+            return;
+        }
+
+        let deltaPill = '';
+        if (trend.deltaKg !== null) {
+            if (trend.deltaKg < 0) {
+                deltaPill = `<span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 tabular-nums">↓ ${trend.deltaKg.toFixed(1)} กก.</span>`;
+            } else if (trend.deltaKg > 0) {
+                deltaPill = `<span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 tabular-nums">↑ +${trend.deltaKg.toFixed(1)} กก.</span>`;
+            } else {
+                deltaPill = `<span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-sky-500/15 text-sky-600 dark:text-sky-400">คงที่</span>`;
+            }
+        }
+
+        card.innerHTML = `
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-2">
+                    <span class="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                        </svg>
+                    </span>
+                    <div>
+                        <div class="text-[10px] font-semibold text-slate-500 dark:text-slate-400">น้ำหนักเฉลี่ย 7 วัน (จาก ${trend.currentCount} วัน)</div>
+                        <div class="text-sm font-black text-slate-800 dark:text-slate-100 tabular-nums">${trend.currentAvg.toFixed(1)} กก.</div>
+                    </div>
+                </div>
+                ${deltaPill}
+            </div>
+            <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5 leading-snug">ค่าเฉลี่ย 7 วันช่วยลดความกังวลจากน้ำหนักน้ำที่ขึ้นลงรายวัน</p>
+        `;
+    }
+
+    // ==========================================
+    // STEP 3B: 1-TAP DAILY CHECK-IN & HEALTH SCORE
+    // ==========================================
+    function computeDailyHealthScore(ctx, checkIn) {
+        const c = ctx || {};
+        const targets = c.targets || {};
+        const sumCal = Number(c.sumCal) || 0;
+        const sumP = Number(c.sumP) || 0;
+        const waterGlasses = Number(c.waterGlasses) || 0;
+        const targetCal = Math.max(1, Number(targets.targetCal) || 2000);
+        const pGram = Math.max(1, Number(targets.pGram) || 100);
+        const waterTarget = Math.max(1, Number(targets.waterTargetGlasses) || 8);
+
+        const proteinPts = Math.min(35, Math.round((sumP / pGram) * 35));
+        const waterPts = Math.min(25, Math.round((waterGlasses / waterTarget) * 25));
+
+        let calPts = 0;
+        if (sumCal > 0) {
+            const ratio = sumCal / targetCal;
+            if (ratio >= 0.8 && ratio <= 1.08) {
+                calPts = 25;
+            } else if (ratio < 0.8) {
+                calPts = Math.round((sumCal / (targetCal * 0.8)) * 25);
+            } else {
+                calPts = Math.max(8, 25 - Math.round((ratio - 1.08) * 60));
+            }
+        }
+
+        let checkInPts = 0;
+        if (checkIn && typeof checkIn === 'object') {
+            if (checkIn.sleep === 'optimal' || checkIn.sleep === 'high') checkInPts += 10;
+            else if (checkIn.sleep === 'low') checkInPts += 5;
+
+            if (checkIn.energy === 'normal' || checkIn.energy === 'high') checkInPts += 5;
+            else if (checkIn.energy === 'low') checkInPts += 3;
+        }
+
+        return Math.min(100, Math.max(0, proteinPts + waterPts + calPts + checkInPts));
+    }
+
+    function getCheckInAdvice(checkIn) {
+        if (!checkIn || (!checkIn.sleep && !checkIn.energy)) {
+            return 'แตะบันทึกการนอนและพลังงานวันนี้ เพื่อรับคำแนะนำที่เข้ากับสภาพร่างกาย';
+        }
+        if (checkIn.sleep === 'low') {
+            return 'นอนน้อยกว่า 6 ชม. ร่างกายอาจโหยคาร์บและของหวานง่าย แนะนำเน้นโปรตีนมื้อเช้าและดื่มน้ำเพิ่มนะครับ';
+        }
+        if (checkIn.energy === 'low') {
+            return 'วันนี้พลังงานต่ำ พักผ่อนให้พอและเลือกคาร์บเชิงซ้อนย่อยง่าย ไม่ต้องฝืนออกกำลังกายหนักเกินไปนะครับ';
+        }
+        if (checkIn.sleep === 'optimal' && checkIn.energy === 'high') {
+            return 'พักผ่อนเต็มอิ่มและพลังงานดีมาก วันนี้เหมาะกับการออกกำลังกายและเก็บโปรตีนให้ถึงเป้าหมายครับ';
+        }
+        if (checkIn.sleep === 'high') {
+            return 'พักผ่อนเต็มที่ 8 ชม.+ ร่างกายฟื้นตัวดีมาก รักษาจังหวะการกินและดื่มน้ำให้สม่ำเสมอนะครับ';
+        }
+        return 'บันทึกเช็กอินวันนี้แล้ว ติดตามการนอนและพลังงานควบคู่กับโภชนาการช่วยให้คุมเป้าหมายได้ยั่งยืนขึ้นครับ';
+    }
+
+    function renderDailyCheckIn(dStr, ctx) {
+        const bar = document.getElementById('nfDailyCheckInBar');
+        if (!bar) return;
+
+        const st = window.state || {};
+        const checkIn = (st.checkInByDate && st.checkInByDate[dStr]) || {};
+
+        bar.querySelectorAll('[data-checkin-field][data-checkin-val]').forEach(btn => {
+            const field = btn.getAttribute('data-checkin-field');
+            const val = btn.getAttribute('data-checkin-val');
+            const active = checkIn[field] === val;
+            btn.classList.toggle('bg-emerald-500', active);
+            btn.classList.toggle('text-white', active);
+            btn.classList.toggle('border-emerald-500', active);
+            btn.classList.toggle('shadow-xs', active);
+            btn.classList.toggle('bg-white', !active);
+            btn.classList.toggle('dark:bg-slate-800', !active);
+            btn.classList.toggle('text-slate-600', !active);
+            btn.classList.toggle('dark:text-slate-300', !active);
+            btn.classList.toggle('border-slate-200', !active);
+            btn.classList.toggle('dark:border-slate-700', !active);
+            btn.setAttribute('aria-pressed', String(active));
+        });
+
+        const adviceEl = document.getElementById('nfCheckInAdviceText');
+        if (adviceEl) {
+            adviceEl.textContent = getCheckInAdvice(checkIn);
+        }
+
+        const scoreBadge = document.getElementById('nfDailyHealthScoreBadge');
+        if (scoreBadge) {
+            const score = computeDailyHealthScore(ctx || _lastCtx || {}, checkIn);
+            scoreBadge.textContent = `สมดุลสุขภาพ ${score}/100`;
+            scoreBadge.className = score >= 75
+                ? 'text-[10px] px-2 py-0.5 rounded-full font-bold tabular-nums bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
+                : score >= 40
+                    ? 'text-[10px] px-2 py-0.5 rounded-full font-bold tabular-nums bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/25'
+                    : 'text-[10px] px-2 py-0.5 rounded-full font-bold tabular-nums bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300';
+        }
+    }
+
+    function setDailyHealthCheckIn(field, value) {
+        if (!window.state) return;
+        if (field !== 'sleep' && field !== 'energy') return;
+
+        const dStr = window.state.selectedDate || getTodayIsoSafe();
+        if (!window.state.checkInByDate || typeof window.state.checkInByDate !== 'object') {
+            window.state.checkInByDate = {};
+        }
+        if (!window.state.checkInByDate[dStr] || typeof window.state.checkInByDate[dStr] !== 'object') {
+            window.state.checkInByDate[dStr] = {};
+        }
+
+        // Toggle off if already selected
+        if (window.state.checkInByDate[dStr][field] === value) {
+            delete window.state.checkInByDate[dStr][field];
+        } else {
+            window.state.checkInByDate[dStr][field] = value;
+        }
+
+        if (typeof window.playSound === 'function') window.playSound('click');
+        if (typeof window.saveState === 'function') window.saveState();
+        if (typeof window.triggerCloudSync === 'function') window.triggerCloudSync(false);
+
+        renderDailyCheckIn(dStr, _lastCtx);
+    }
+
+    // ==========================================
+    // STEP 3C: WHO SUGAR & SODIUM GUARDRAIL
+    // ==========================================
+    function renderHealthGuardrail(dStr) {
+        const row = document.getElementById('nfHealthGuardrailRow');
+        if (!row) return;
+
+        const logs = window.state?.logsByDate?.[dStr] || [];
+        let totalSugar = 0;
+        let totalSodium = 0;
+        logs.forEach(m => {
+            totalSugar += Number(m?.sugar) || 0;
+            totalSodium += Number(m?.sodium) || 0;
+        });
+
+        if (totalSugar <= 0 && totalSodium <= 0) {
+            row.classList.add('hidden');
+            return;
+        }
+
+        row.classList.remove('hidden');
+
+        const sugarEl = document.getElementById('nfGuardrailSugar');
+        const sodiumEl = document.getElementById('nfGuardrailSodium');
+
+        const tierColor = (val, limit) => {
+            const r = val / limit;
+            if (r > 1) return 'text-rose-600 dark:text-rose-400';
+            if (r > 0.75) return 'text-amber-600 dark:text-amber-400';
+            return 'text-emerald-600 dark:text-emerald-400';
+        };
+
+        if (sugarEl) {
+            const cleanSugar = Math.round(totalSugar * 10) / 10;
+            sugarEl.textContent = `${cleanSugar} / 24g`;
+            sugarEl.className = `font-bold tabular-nums ${tierColor(cleanSugar, 24)}`;
+        }
+        if (sodiumEl) {
+            const cleanSodium = Math.round(totalSodium);
+            sodiumEl.textContent = `${cleanSodium.toLocaleString()} / 2,000mg`;
+            sodiumEl.className = `font-bold tabular-nums ${tierColor(cleanSodium, 2000)}`;
+        }
+    }
+
     function setBottomNavActive(tabId) {
         const nav = document.getElementById('nfBottomNav');
         if (!nav) return;
@@ -215,7 +486,6 @@
             return;
         }
 
-        // Legacy alias support ('meals' -> 'today' focused on meals card)
         if (tabId === 'meals') {
             applyMobileTabView('today', {
                 animate: true,
@@ -234,6 +504,7 @@
 
     function syncHealthNavAndHero(ctx) {
         if (!ctx || typeof ctx !== 'object') return;
+        _lastCtx = ctx;
         const {
             dStr,
             sumCal = 0,
@@ -297,6 +568,9 @@
 
         syncTodayQuickStrip(dStr, waterGlasses, waterTarget);
         renderWeekDateStrip(dStr);
+        renderWeightTrendCard(dStr);
+        renderDailyCheckIn(dStr, ctx);
+        renderHealthGuardrail(dStr);
 
         if (!_tabInitialized) {
             applyMobileTabView('today', { animate: false, scrollToTop: false });
@@ -352,7 +626,6 @@
         }
     }
 
-    // Apply initial mobile 'today' view as soon as DOM is ready
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => {
             if (!_tabInitialized) applyMobileTabView('today', { animate: false, scrollToTop: false });
@@ -372,4 +645,7 @@
     window.closeQuickLogSheetOnBackdrop = closeQuickLogSheetOnBackdrop;
     window.jumpToFoodSearch = jumpToFoodSearch;
     window.quickAddWaterFromSheet = quickAddWaterFromSheet;
+    window.computeWeightTrend7d = computeWeightTrend7d;
+    window.setDailyHealthCheckIn = setDailyHealthCheckIn;
+    window.computeDailyHealthScore = computeDailyHealthScore;
 })();
