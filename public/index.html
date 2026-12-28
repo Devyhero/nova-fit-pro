@@ -116,6 +116,19 @@
             animation: nfShimmer 1.4s ease-in-out infinite;
             border-radius: 0.75rem;
         }
+        /* Native Mobile Multi-Tab View Filtering (< 1024px only; Desktop always shows full 2-column grid) */
+        @media (max-width: 1023px) {
+            .nf-tab-hidden {
+                display: none !important;
+            }
+        }
+        @keyframes nfTabFadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .nf-tab-enter {
+            animation: nfTabFadeIn 0.22s var(--ios-spring-snappy);
+        }
 
         /* Apple Native Active Touch Feedback */
         button, .apple-tap, input[type="button"], input[type="submit"] {
@@ -982,7 +995,7 @@
     <main class="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-5 space-y-4 sm:space-y-5">
 
         <!-- 1. DATE PICKER & TRAINING/REST DAY SWITCH (Compact Bar + 7-Day Horizontal Strip) -->
-        <section
+        <section id="card_date_bar"
             class="nf-card bg-white dark:bg-slate-800 p-3.5 sm:p-4 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-700/80">
             <div class="flex flex-wrap items-center justify-between gap-2.5">
                 <div class="min-w-0">
@@ -1328,6 +1341,28 @@
                                 style="width: 0%"></div>
                         </div>
                     </div>
+                </div>
+
+                <!-- Today Quick Strip (Mobile Only: 1-tap Hydration, Supplements, Companion) -->
+                <div id="nfTodayQuickStrip" class="lg:hidden grid grid-cols-3 gap-2 pt-1">
+                    <button type="button" onclick="quickAddWaterFromSheet()" aria-label="ดื่มน้ำเพิ่ม 1 แก้ว"
+                        class="p-2.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/20 text-left transition active:scale-95 cursor-pointer flex flex-col gap-0.5">
+                        <div class="flex items-center justify-between w-full">
+                            <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">💧 น้ำดื่ม</span>
+                            <span class="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-sky-500 text-white">+1</span>
+                        </div>
+                        <span id="nfQuickWaterVal" class="text-xs font-bold text-sky-600 dark:text-sky-400 tabular-nums">0/10 แก้ว</span>
+                    </button>
+                    <button type="button" onclick="navigateHealthTab('health', 'card_supplements')"
+                        class="p-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-left transition active:scale-95 cursor-pointer flex flex-col gap-0.5">
+                        <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">💊 วิตามิน</span>
+                        <span id="nfQuickSuppVal" class="text-xs font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">0/7</span>
+                    </button>
+                    <button type="button" onclick="navigateHealthTab('companion')"
+                        class="p-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/20 text-left transition active:scale-95 cursor-pointer flex flex-col gap-0.5">
+                        <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">🐾 คู่หู</span>
+                        <span id="nfQuickPetVal" class="text-xs font-bold text-amber-600 dark:text-amber-400 truncate">ดูคู่หู</span>
+                    </button>
                 </div>
             </section>
 
@@ -1803,6 +1838,26 @@
             <div id="colDesktopRight" class="hidden lg:flex lg:flex-col lg:col-span-7 gap-5 sm:gap-6 w-full min-w-0">
             </div>
 
+        </div>
+
+        <!-- Mobile Companion Tab Quick Actions (visible only when Companion tab is active on mobile) -->
+        <div id="nfCompanionQuickLinks" class="lg:hidden nf-tab-hidden grid grid-cols-2 gap-2.5">
+            <button type="button" onclick="openProfileSettingsModal()"
+                class="nf-card p-3.5 rounded-2xl text-left transition active:scale-95 cursor-pointer flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-base shrink-0">⚙️</span>
+                <div class="min-w-0">
+                    <div class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">ข้อมูลร่างกาย</div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">&amp; เป้าหมาย Macro</div>
+                </div>
+            </button>
+            <button type="button" onclick="openPrestigeWardrobeModal()"
+                class="nf-card p-3.5 rounded-2xl text-left transition active:scale-95 cursor-pointer flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center text-base shrink-0">🏆</span>
+                <div class="min-w-0">
+                    <div class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">กรอบเกียรติยศ</div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">&amp; สตรีคประจำวัน</div>
+                </div>
+            </button>
         </div>
 
     </main>
@@ -5299,14 +5354,13 @@
                 </svg>
                 <span class="text-[10px] leading-none">วันนี้</span>
             </button>
-            <button type="button" data-nav-tab="meals" onclick="navigateHealthTab('meals')"
+            <button type="button" data-nav-tab="food" onclick="navigateHealthTab('food')"
                 class="flex flex-col items-center justify-center gap-1 min-h-[48px] rounded-xl text-slate-500 dark:text-slate-400 font-medium hover:text-emerald-600 dark:hover:text-emerald-400 transition active:scale-95 cursor-pointer">
                 <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M4 3v7a3 3 0 0 0 6 0V3" />
-                    <path d="M7 3v18" />
-                    <path d="M17 3c-2 0-3 2-3 5v4h3v9" />
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
                 </svg>
-                <span class="text-[10px] leading-none">มื้ออาหาร</span>
+                <span class="text-[10px] leading-none">ค้นหา</span>
             </button>
             <div class="flex items-center justify-center">
                 <button type="button" id="btnBottomNavQuickAdd" onclick="openQuickLogSheet()" aria-label="บันทึกสุขภาพด่วน"
@@ -5324,13 +5378,12 @@
                 </svg>
                 <span class="text-[10px] leading-none">สุขภาพ</span>
             </button>
-            <button type="button" data-nav-tab="profile" onclick="navigateHealthTab('profile')"
+            <button type="button" data-nav-tab="companion" onclick="navigateHealthTab('companion')"
                 class="flex flex-col items-center justify-center gap-1 min-h-[48px] rounded-xl text-slate-500 dark:text-slate-400 font-medium hover:text-emerald-600 dark:hover:text-emerald-400 transition active:scale-95 cursor-pointer">
                 <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="8" r="4" />
-                    <path d="M4 20a8 8 0 0 1 16 0" />
+                    <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
                 </svg>
-                <span class="text-[10px] leading-none">โปรไฟล์</span>
+                <span class="text-[10px] leading-none">คู่หู</span>
             </button>
         </div>
     </nav>

@@ -1,15 +1,39 @@
 /**
- * NovaFit Pro - Health-First Hero, 7-Day Date Strip & Mobile Bottom Nav
+ * NovaFit Pro - Health-First Hero, 7-Day Date Strip & Native Mobile Multi-Tab Nav (Step 1 + Step 2)
  * Standalone module (keeps app.js slim and isolates layout/nav logic).
+ * Desktop (>= 1024px) always displays the complete 2-column dashboard via CSS media query.
  */
 (function () {
     'use strict';
 
     const THAI_SHORT_DAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
     const STICKY_HEADER_OFFSET = 76;
+
+    const ALL_MANAGED_IDS = [
+        'card_date_bar',
+        'card_pet_companion',
+        'card_target',
+        'card_food_search',
+        'card_meals',
+        'card_water',
+        'card_supplements',
+        'card_workout',
+        'card_analytics',
+        'card_recommendations',
+        'card_period_tracker',
+        'nfCompanionQuickLinks'
+    ];
+
+    const MOBILE_TAB_CARDS = {
+        today: ['card_date_bar', 'card_target', 'card_meals'],
+        food: ['card_date_bar', 'card_food_search', 'card_meals'],
+        health: ['card_date_bar', 'card_water', 'card_analytics', 'card_workout', 'card_supplements', 'card_period_tracker'],
+        companion: ['card_pet_companion', 'card_recommendations', 'nfCompanionQuickLinks'],
+        all: ALL_MANAGED_IDS.filter(id => id !== 'nfCompanionQuickLinks')
+    };
+
     let _activeNavTab = 'today';
-    let _scrollSpyBound = false;
-    let _scrollSpyTicking = false;
+    let _tabInitialized = false;
 
     function formatIsoLocal(dateObj) {
         const y = dateObj.getFullYear();
@@ -36,8 +60,6 @@
         const todayIso = getTodayIsoSafe();
         const selIso = selectedIso || window.state?.selectedDate || todayIso;
 
-        // Default window: last 7 days ending today.
-        // If selected date is outside that window, center around selected date.
         const defaultStart = addDaysIso(todayIso, -6);
         const startIso = (selIso < defaultStart || selIso > todayIso)
             ? addDaysIso(selIso, -3)
@@ -80,6 +102,134 @@
         }
 
         strip.innerHTML = buttons.join('');
+    }
+
+    function syncTodayQuickStrip(dStr, waterGlasses, waterTarget) {
+        const waterEl = document.getElementById('nfQuickWaterVal');
+        const suppEl = document.getElementById('nfQuickSuppVal');
+        const petEl = document.getElementById('nfQuickPetVal');
+
+        if (waterEl) {
+            waterEl.textContent = `${waterGlasses}/${waterTarget} แก้ว`;
+        }
+
+        if (suppEl) {
+            const st = window.state || {};
+            const suppList = Array.isArray(st.supplementsList) ? st.supplementsList : (Array.isArray(st.supplements) ? st.supplements : []);
+            const total = suppList.length || 7;
+            const dayMap = st.supplementsByDate && st.supplementsByDate[dStr];
+            let taken = 0;
+            if (Array.isArray(dayMap)) {
+                taken = dayMap.length;
+            } else if (dayMap && typeof dayMap === 'object') {
+                taken = Object.values(dayMap).filter(Boolean).length;
+            }
+            suppEl.textContent = `${taken}/${total}`;
+        }
+
+        if (petEl) {
+            const petId = window.state?.pet?.selectedPetId;
+            const nickname = (petId && window.PET_DATA && window.PET_DATA[petId]?.nickname) || '';
+            petEl.textContent = nickname || 'ดูคู่หู';
+        }
+    }
+
+    function setBottomNavActive(tabId) {
+        const nav = document.getElementById('nfBottomNav');
+        if (!nav) return;
+
+        nav.querySelectorAll('[data-nav-tab]').forEach(btn => {
+            const isActive = btn.getAttribute('data-nav-tab') === tabId;
+            btn.classList.toggle('text-emerald-600', isActive);
+            btn.classList.toggle('dark:text-emerald-400', isActive);
+            btn.classList.toggle('font-bold', isActive);
+            btn.classList.toggle('text-slate-500', !isActive);
+            btn.classList.toggle('dark:text-slate-400', !isActive);
+            btn.classList.toggle('font-medium', !isActive);
+            if (isActive) {
+                btn.setAttribute('aria-current', 'page');
+            } else {
+                btn.removeAttribute('aria-current');
+            }
+        });
+    }
+
+    function scrollToCardWithOffset(cardId) {
+        const el = document.getElementById(cardId);
+        if (!el) return;
+        const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - STICKY_HEADER_OFFSET);
+        window.scrollTo({ top, behavior: 'smooth' });
+    }
+
+    function expandSectionIfCollapsed(sectionId) {
+        const body = document.getElementById(`body_${sectionId}`);
+        if (!body) return;
+        if (body.classList.contains('is-collapsed') || body.classList.contains('hidden')) {
+            if (typeof window.toggleCardSection === 'function') {
+                window.toggleCardSection(sectionId);
+            }
+        }
+    }
+
+    function applyMobileTabView(tabId, options = {}) {
+        const opts = options && typeof options === 'object' ? options : {};
+        const resolved = MOBILE_TAB_CARDS[tabId] ? tabId : 'today';
+        const allowed = MOBILE_TAB_CARDS[resolved];
+
+        _activeNavTab = resolved;
+        _tabInitialized = true;
+
+        ALL_MANAGED_IDS.forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const visible = allowed.includes(id);
+            el.classList.toggle('nf-tab-hidden', !visible);
+            if (opts.animate && visible) {
+                el.classList.remove('nf-tab-enter');
+                void el.offsetWidth;
+                el.classList.add('nf-tab-enter');
+            }
+        });
+
+        setBottomNavActive(resolved);
+
+        if (opts.focusCardId) {
+            if (opts.focusCardId === 'card_supplements') {
+                expandSectionIfCollapsed('section_supplements');
+            } else if (opts.focusCardId === 'card_meals') {
+                expandSectionIfCollapsed('section_meals');
+            } else if (opts.focusCardId === 'card_analytics') {
+                expandSectionIfCollapsed('section_analytics');
+            }
+            requestAnimationFrame(() => scrollToCardWithOffset(opts.focusCardId));
+        } else if (opts.scrollToTop) {
+            window.scrollTo({ top: 0, behavior: opts.instant ? 'instant' : 'smooth' });
+        }
+    }
+
+    function navigateHealthTab(tabId, focusCardId) {
+        if (tabId === 'profile') {
+            if (typeof window.openProfileSettingsModal === 'function') {
+                window.openProfileSettingsModal();
+            }
+            return;
+        }
+
+        // Legacy alias support ('meals' -> 'today' focused on meals card)
+        if (tabId === 'meals') {
+            applyMobileTabView('today', {
+                animate: true,
+                scrollToTop: false,
+                focusCardId: focusCardId || 'card_meals'
+            });
+            return;
+        }
+
+        applyMobileTabView(tabId, {
+            animate: true,
+            scrollToTop: !focusCardId,
+            focusCardId
+        });
     }
 
     function syncHealthNavAndHero(ctx) {
@@ -145,94 +295,12 @@
         if (remFEl) remFEl.textContent = `${Math.max(0, Math.round(remF))}g`;
         if (sheetWaterEl) sheetWaterEl.textContent = `${waterGlasses} / ${waterTarget} แก้ว`;
 
+        syncTodayQuickStrip(dStr, waterGlasses, waterTarget);
         renderWeekDateStrip(dStr);
-        bindScrollSpy();
-    }
 
-    function setBottomNavActive(tabId) {
-        _activeNavTab = tabId;
-        const nav = document.getElementById('nfBottomNav');
-        if (!nav) return;
-
-        nav.querySelectorAll('[data-nav-tab]').forEach(btn => {
-            const isActive = btn.getAttribute('data-nav-tab') === tabId;
-            btn.classList.toggle('text-emerald-600', isActive);
-            btn.classList.toggle('dark:text-emerald-400', isActive);
-            btn.classList.toggle('font-bold', isActive);
-            btn.classList.toggle('text-slate-500', !isActive);
-            btn.classList.toggle('dark:text-slate-400', !isActive);
-            btn.classList.toggle('font-medium', !isActive);
-            if (isActive) {
-                btn.setAttribute('aria-current', 'page');
-            } else {
-                btn.removeAttribute('aria-current');
-            }
-        });
-    }
-
-    function scrollToCardWithOffset(cardId) {
-        const el = document.getElementById(cardId);
-        if (!el) return;
-        const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - STICKY_HEADER_OFFSET);
-        window.scrollTo({ top, behavior: 'smooth' });
-    }
-
-    function expandSectionIfCollapsed(sectionId) {
-        const body = document.getElementById(`body_${sectionId}`);
-        if (!body) return;
-        if (body.classList.contains('is-collapsed') || body.classList.contains('hidden')) {
-            if (typeof window.toggleCardSection === 'function') {
-                window.toggleCardSection(sectionId);
-            }
+        if (!_tabInitialized) {
+            applyMobileTabView('today', { animate: false, scrollToTop: false });
         }
-    }
-
-    function navigateHealthTab(tabId) {
-        if (tabId === 'profile') {
-            if (typeof window.openProfileSettingsModal === 'function') {
-                window.openProfileSettingsModal();
-            }
-            return;
-        }
-
-        setBottomNavActive(tabId);
-
-        if (tabId === 'today') {
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        } else if (tabId === 'meals') {
-            expandSectionIfCollapsed('section_meals');
-            scrollToCardWithOffset('card_meals');
-        } else if (tabId === 'health') {
-            expandSectionIfCollapsed('section_analytics');
-            scrollToCardWithOffset('card_analytics');
-        }
-    }
-
-    function bindScrollSpy() {
-        if (_scrollSpyBound || typeof window === 'undefined') return;
-        _scrollSpyBound = true;
-
-        window.addEventListener('scroll', () => {
-            if (window.innerWidth >= 1024 || _scrollSpyTicking) return;
-            _scrollSpyTicking = true;
-            requestAnimationFrame(() => {
-                _scrollSpyTicking = false;
-                const mealsEl = document.getElementById('card_meals');
-                const analyticsEl = document.getElementById('card_analytics');
-                const probeY = STICKY_HEADER_OFFSET + 140;
-
-                let nextTab = 'today';
-                if (analyticsEl && analyticsEl.getBoundingClientRect().top <= probeY) {
-                    nextTab = 'health';
-                } else if (mealsEl && mealsEl.getBoundingClientRect().top <= probeY) {
-                    nextTab = 'meals';
-                }
-
-                if (nextTab !== _activeNavTab) {
-                    setBottomNavActive(nextTab);
-                }
-            });
-        }, { passive: true });
     }
 
     function openQuickLogSheet() {
@@ -270,10 +338,10 @@
     function jumpToFoodSearch() {
         closeQuickLogSheet();
         setTimeout(() => {
-            scrollToCardWithOffset('card_food_search');
+            navigateHealthTab('food');
             const input = document.getElementById('foodSearchInput');
             if (input && typeof input.focus === 'function') {
-                setTimeout(() => input.focus({ preventScroll: true }), 260);
+                setTimeout(() => input.focus({ preventScroll: true }), 180);
             }
         }, 120);
     }
@@ -284,10 +352,21 @@
         }
     }
 
+    // Apply initial mobile 'today' view as soon as DOM is ready
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!_tabInitialized) applyMobileTabView('today', { animate: false, scrollToTop: false });
+        }, { once: true });
+    } else if (!_tabInitialized) {
+        applyMobileTabView('today', { animate: false, scrollToTop: false });
+    }
+
     // Export globals for inline HTML handlers & cross-module integration
     window.syncHealthNavAndHero = syncHealthNavAndHero;
     window.renderWeekDateStrip = renderWeekDateStrip;
     window.navigateHealthTab = navigateHealthTab;
+    window.setMobileHealthTab = (tab, opts) => applyMobileTabView(tab, opts);
+    window.getMobileHealthTab = () => _activeNavTab;
     window.openQuickLogSheet = openQuickLogSheet;
     window.closeQuickLogSheet = closeQuickLogSheet;
     window.closeQuickLogSheetOnBackdrop = closeQuickLogSheetOnBackdrop;

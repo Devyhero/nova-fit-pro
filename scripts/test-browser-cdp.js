@@ -223,6 +223,7 @@ server.listen(PORT, async () => {
 
         // Test 9: Mobile Viewport Stability (Workout Collapsed & Food Search Permanently Open)
         console.log('--- Test 9: Mobile Viewport Stability (Workout Collapsed & Food Search Permanently Open) ---');
+        await evalJs('if (typeof window.setMobileHealthTab === "function") window.setMobileHealthTab("all", { scrollToTop: false });');
         await evalJs('toggleCardSection("section_workout")');
         await new Promise(r => setTimeout(r, 200));
 
@@ -263,6 +264,7 @@ server.listen(PORT, async () => {
         if (!collapseStatus.allVisible || collapseStatus.foodBodyHidden || !collapseStatus.workoutBodyHidden || collapseStatus.hasHorizontalOverflow) {
             throw new Error('Mobile collapse stability test failed: sections clipped or overflowed');
         }
+        await evalJs('if (typeof window.setMobileHealthTab === "function") window.setMobileHealthTab("today", { scrollToTop: false });');
 
         // Test 10: Zero-contents Architecture & Responsive Desktop Sync
         console.log('--- Test 10: Zero-contents Architecture & Responsive Desktop Sync ---');
@@ -3001,6 +3003,7 @@ server.listen(PORT, async () => {
         // --- Test 55: Food Search Tap & Auto-Dismiss Toast Engine without Focus Loss or Deadlock (v5.9.32) ---
         console.log('--- Test 55: Food Search Tap & Auto-Dismiss Toast Engine (v5.9.32) ---');
         const foodSearchToastTest = await evalJs(`(() => {
+            if (typeof window.setMobileHealthTab === 'function') window.setMobileHealthTab('food', { scrollToTop: false });
             const container = document.getElementById('toastContainer');
             const searchInput = document.getElementById('foodSearchInput');
             const btnClear = document.getElementById('btnClearSearch');
@@ -3401,7 +3404,7 @@ server.listen(PORT, async () => {
             throw new Error('Test 58: BMI Health Engine verification failed: ' + JSON.stringify(bmiEngineTest));
         }
 
-        // Test 59: Health-First Hero, 7-Day Date Strip & Mobile Bottom Nav + Quick Log Sheet
+        // Test 59: Health-First Hero, 7-Day Date Strip & Native Mobile Multi-Tab Nav + Quick Log Sheet
         console.log('--- Test 59: Health-First Hero, 7-Day Date Strip & Mobile Bottom Nav ---');
         const healthNavTest = await evalJs(`(() => {
             const stripBtns = Array.from(document.querySelectorAll('#nfWeekDateStrip button'));
@@ -3415,6 +3418,37 @@ server.listen(PORT, async () => {
             const heroEl = document.getElementById('nfRemainingHero');
             const remValText = (document.getElementById('nfRemCalValue')?.textContent || '').trim();
             const hasHero = !!heroEl && remValText.length > 0;
+            const hasQuickStrip = !!document.getElementById('nfTodayQuickStrip');
+
+            // Verify Step 2 Native Multi-Tab Filtering on Mobile
+            navigateHealthTab('today');
+            const todayOk =
+                !document.getElementById('card_target').classList.contains('nf-tab-hidden') &&
+                !document.getElementById('card_meals').classList.contains('nf-tab-hidden') &&
+                document.getElementById('card_food_search').classList.contains('nf-tab-hidden') &&
+                document.getElementById('card_analytics').classList.contains('nf-tab-hidden') &&
+                document.getElementById('card_pet_companion').classList.contains('nf-tab-hidden');
+
+            navigateHealthTab('food');
+            const foodTabOk =
+                !document.getElementById('card_food_search').classList.contains('nf-tab-hidden') &&
+                document.getElementById('card_target').classList.contains('nf-tab-hidden');
+
+            navigateHealthTab('health');
+            const healthTabOk =
+                !document.getElementById('card_analytics').classList.contains('nf-tab-hidden') &&
+                !document.getElementById('card_workout').classList.contains('nf-tab-hidden') &&
+                !document.getElementById('card_water').classList.contains('nf-tab-hidden') &&
+                document.getElementById('card_food_search').classList.contains('nf-tab-hidden');
+
+            navigateHealthTab('companion');
+            const companionTabOk =
+                !document.getElementById('card_pet_companion').classList.contains('nf-tab-hidden') &&
+                !document.getElementById('card_recommendations').classList.contains('nf-tab-hidden') &&
+                !document.getElementById('nfCompanionQuickLinks').classList.contains('nf-tab-hidden') &&
+                document.getElementById('card_date_bar').classList.contains('nf-tab-hidden');
+
+            navigateHealthTab('today');
 
             const navBtns = document.querySelectorAll('#nfBottomNav button').length;
             openQuickLogSheet();
@@ -3425,6 +3459,7 @@ server.listen(PORT, async () => {
             quickAddWaterFromSheet();
             const waterAfter = state.waterByDate[state.selectedDate] || 0;
             const sheetWaterText = (document.getElementById('nfSheetWaterCount')?.textContent || '').trim();
+            const quickWaterText = (document.getElementById('nfQuickWaterVal')?.textContent || '').trim();
 
             closeQuickLogSheet();
             const sheetClosing = !!sheet && !sheet.classList.contains('modal-open');
@@ -3434,11 +3469,17 @@ server.listen(PORT, async () => {
                 has7Days,
                 switchedOk,
                 hasHero,
+                hasQuickStrip,
                 remValText,
+                todayOk,
+                foodTabOk,
+                healthTabOk,
+                companionTabOk,
                 navBtns,
                 sheetOpen,
                 waterIncremented: waterAfter === waterBefore + 1,
                 sheetWaterText,
+                quickWaterText,
                 sheetClosing,
                 noHorizontalOverflow
             };
@@ -3447,6 +3488,11 @@ server.listen(PORT, async () => {
         if (!healthNavTest.has7Days ||
             !healthNavTest.switchedOk ||
             !healthNavTest.hasHero ||
+            !healthNavTest.hasQuickStrip ||
+            !healthNavTest.todayOk ||
+            !healthNavTest.foodTabOk ||
+            !healthNavTest.healthTabOk ||
+            !healthNavTest.companionTabOk ||
             healthNavTest.navBtns !== 5 ||
             !healthNavTest.sheetOpen ||
             !healthNavTest.waterIncremented ||
