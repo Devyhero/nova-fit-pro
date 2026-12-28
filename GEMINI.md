@@ -211,14 +211,14 @@ Update version strings across all 5 files:
 
 ---
 
-## 📍 Token-Saving Code Index (`public/app.js` - Updated v5.9.37)
+## 📍 Token-Saving Code Index (`public/app.js` - Updated v5.9.40)
 
 > Check line ranges here before reading code. Use targeted line ranges with `read_file` to save 80–90% of tokens.
 
 - **L1 – L225**: State Definition, Default State, Asian BMI Criteria & Ideal Weight Calculator (`APP_VERSION`, `getBmiDetails`, default `state`, `periodTracker`, `pet`, `cleanDuplicateMealLogs`)
 - **[MODULARIZED]**: Sound Effects & Web Audio Synthesizer ➔ `public/sound-effects.js` (171 lines)
 - **L226 – L408**: Storage Engine & Core State (`loadState`, `saveState`, `periodTracker` state sanity check)
-- **[MODULARIZED]**: Prestige Avatar Frames, Anti-Cheat & App Tour Guide ➔ `public/prestige-wardrobe.js` (864 lines, includes 8-step Interactive App Tour Guide with Period Tracker slide)
+- **[MODULARIZED]**: Prestige Avatar Frames, Anti-Cheat & App Tour Guide ➔ `public/prestige-wardrobe.js` (872 lines, includes 9-step Interactive App Tour Guide with Period Tracker & Health-First UX slides)
 - **L409 – L562**: Toast Watchdog Engine, UI Preloader & Mini Loader (`showToast`, `showMiniLoader`, `hideMiniLoader`, `initAppPreloader`, `dismissAppPreloader`)
 - **[MODULARIZED]**: Web Push Notifications & FCM Engine ➔ `public/web-push.js` (198 lines)
 - **L563 – L814**: Theme & Smooth Accordions (`toggleTheme`, `animateSmoothAccordion`, `toggleCardSection`, `renderAllSectionCollapses`)
@@ -240,6 +240,7 @@ Update version strings across all 5 files:
 - **[MODULARIZED]**: Data Backup, Restore & PWA Engine ➔ `public/data-backup.js` (158 lines)
 - **L2521 – L3005**: Service Worker Bootstrap, Cloud State Merge Adapter & Day Rollover (`applyCloudState`, `autoSyncMealByTime`, `checkDayRollover`)
 - **[MODULARIZED]**: Apple-Grade Modals & Profile Drawer ➔ `public/quick-add.js` (243 lines, auto-prompts App Tour on new version update)
+- **[MODULARIZED]**: Health-First Hero, 7-Day Date Strip, Mobile Multi-Tab Bottom Nav & Daily Check-in ➔ `public/health-nav.js` (651 lines, includes Remaining Calories Hero, Quick Log Action Sheet, 7-Day Moving Average Weight Trend & WHO Sugar/Sodium Guardrail)
 - **[MODULARIZED]**: Living App Companion & Milestone Confetti ➔ `public/living-companion.js` (918 lines)
 - **[MODULARIZED]**: MeowNova Mascot Companion & AI Health Coach ➔ `public/mascot-companion.js` (1,290 lines)
 - **L3006 – L3054**: Window Global Handlers & Dynamic Exports (Global `window.xxx` bindings)

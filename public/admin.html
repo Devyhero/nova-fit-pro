@@ -750,12 +750,25 @@
                             <p class="text-xs text-slate-400">บันทึกประวัติการพัฒนาสถาปัตยกรรมระบบ, ฟังก์ชันแอดมิน, ความปลอดภัย และโครงสร้างฐานข้อมูล</p>
                         </div>
                         <span class="px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-mono text-xs font-bold">
-                            Current Version: v5.9.39
+                            Current Version: v5.9.40
                         </span>
                     </div>
 
                     <!-- Changelog Entries List -->
                     <div class="space-y-3.5 text-xs">
+                        <!-- Release: v5.9.40 -->
+                        <div class="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-cyan-500/10 border border-emerald-500/30 space-y-2">
+                            <div class="flex items-center justify-between flex-wrap gap-2">
+                                <span class="font-bold text-emerald-600 dark:text-emerald-400 text-sm">💚 v5.9.40 (Health-First UX Redesign, Mobile Multi-Tab Bottom Nav, Daily Check-in &amp; 7-Day Weight Trend)</span>
+                                <span class="text-slate-400 font-mono text-[11px]">28 ธ.ค. 2026</span>
+                            </div>
+                            <ul class="list-disc list-inside text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed">
+                                <li><b>🧩 Standalone Module <code>public/health-nav.js</code>:</b> แยกตรรกะ Health-First Hero (<code>#nfRemainingHero</code>), 7-Day Horizontal Date Strip (<code>#nfWeekDateStrip</code>), Native Mobile Multi-Tab Bottom Nav (<code>#nfBottomNav</code> + center <code>+</code> Quick Log Sheet <code>#nfQuickLogSheet</code>) ออกจาก <code>app.js</code> และลงทะเบียน precache ใน <code>sw.js</code> + <code>test-preflight.js</code></li>
+                                <li><b>📱 Mobile Multi-Tab View Filtering (<code>.nf-tab-hidden</code> &lt; 1024px):</b> ลดความยาวหน้าแรกบนมือถือลงกว่า 55% (<code>maxScrollY: 4,185 → 1,898</code>) โดยยังคงแสดง Dashboard 2 คอลัมน์เต็มรูปแบบบน Desktop และไม่กระทบ conditional mount ของ <code>#card_period_tracker</code></li>
+                                <li><b>📊 Step 3 Health Depth:</b> เพิ่ม <code>computeWeightTrend7d()</code> แสดงน้ำหนักเฉลี่ย 7 วันเทียบสัปดาห์ก่อน, เพิ่ม <code>checkInByDate</code> state fallback ใน <code>app.js</code> พร้อม 1-tap Sleep/Energy Check-in &amp; Health Balance Score (0–100), WHO Sugar/Sodium Guardrail (<code>#nfHealthGuardrailRow</code>) และเปลี่ยนหัวข้อการ์ดหลัก 7 การ์ดเป็น Lucide SVG icon badges</li>
+                                <li><b>🧭 App Tour Slide 8/9 &amp; Tests 59–60:</b> เพิ่มสไลด์แนะนำโฉมใหม่แอปสุขภาพใน <code>TOUR_SLIDES</code> (<code>prestige-wardrobe.js</code>), ปรับ Tests 9, 41, 43, 55 และเพิ่ม Tests 59–60 ใน <code>test-browser-cdp.js</code> (60/60 passed)</li>
+                            </ul>
+                        </div>
                         <!-- Release: v5.9.39 -->
                         <div class="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-cyan-500/10 border border-emerald-500/30 space-y-2">
                             <div class="flex items-center justify-between flex-wrap gap-2">
@@ -2391,7 +2404,7 @@
     <div id="toastContainer" class="fixed bottom-6 left-1/2 -translate-x-1/2 sm:left-auto sm:right-5 sm:translate-x-0 z-[100001] flex flex-col items-center sm:items-end gap-2 pointer-events-none max-w-[92vw] w-auto"></div>
 
     <!-- Admin Logic Script -->
-    <script type="module" src="admin.js?v=5.9.39"></script>
+    <script type="module" src="admin.js?v=5.9.40"></script>
 
 </body>
 

@@ -2011,6 +2011,11 @@ server.listen(PORT, async () => {
             const periodSlideTitle = titleEl ? titleEl.textContent.trim() : '';
             const hasPeriodInTour = periodSlideTitle.includes('ประจำเดือน');
 
+            // Test Health-First UX slide in tour (Slide 8, index 7)
+            if (fnGoTo) window.goToTourSlide(7);
+            const healthUxSlideTitle = titleEl ? titleEl.textContent.trim() : '';
+            const hasHealthUxInTour = healthUxSlideTitle.includes('เช็กอิน') || healthUxSlideTitle.includes('แอปสุขภาพ');
+
             // Test closing
             if (fnClose) window.closeAppTourModal();
             const isClosing = modal && !modal.classList.contains('modal-open');
@@ -2027,6 +2032,7 @@ server.listen(PORT, async () => {
                 titleBack1,
                 hasPetInTour,
                 hasPeriodInTour,
+                hasHealthUxInTour,
                 isClosing
             };
         })()`);
@@ -2041,6 +2047,7 @@ server.listen(PORT, async () => {
             !tourTest.titleBack1.includes('ยินดีต้อนรับ') ||
             !tourTest.hasPetInTour ||
             !tourTest.hasPeriodInTour ||
+            !tourTest.hasHealthUxInTour ||
             !tourTest.isClosing) {
             throw new Error('Test 41: App Tour interactive guide failed: ' + JSON.stringify(tourTest));
         }
@@ -2176,7 +2183,7 @@ server.listen(PORT, async () => {
         })()`);
         console.log('v5.9.19 Features verified:', v5919Test);
 
-        if (v5919Test.slidesCount < 8 ||
+        if (v5919Test.slidesCount < 9 ||
             !v5919Test.slide2Title.includes('ติดตั้ง') ||
             v5919Test.hasPushInProfile ||
             v5919Test.hasSoundInProfile ||
