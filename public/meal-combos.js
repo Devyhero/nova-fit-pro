@@ -75,7 +75,7 @@
         const nowTime = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
         itemsToCopy.forEach(item => {
             const portion = item.portion || 1;
-            appState.logsByDate[todayStr].push({
+            const entry = {
                 id: 'meal_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
                 name: item.name,
                 portion,
@@ -89,7 +89,16 @@
                 f: item.f,
                 meal: mealKey,
                 time: nowTime
-            });
+            };
+            if (item.baseSugar !== undefined || item.sugar !== undefined) {
+                entry.baseSugar = item.baseSugar !== undefined ? Number(item.baseSugar) : Math.round(((Number(item.sugar) || 0) / portion) * 10) / 10;
+                entry.sugar = item.sugar !== undefined ? Number(item.sugar) : Math.round(entry.baseSugar * portion * 10) / 10;
+            }
+            if (item.baseSodium !== undefined || item.sodium !== undefined) {
+                entry.baseSodium = item.baseSodium !== undefined ? Number(item.baseSodium) : Math.round((Number(item.sodium) || 0) / portion);
+                entry.sodium = item.sodium !== undefined ? Number(item.sodium) : Math.round(entry.baseSodium * portion);
+            }
+            appState.logsByDate[todayStr].push(entry);
         });
 
         saveStateSafe();
@@ -120,18 +129,31 @@
             id: 'combo_' + Date.now(),
             name: comboName.trim(),
             meal: mealKey,
-            items: items.map(x => ({
-                name: x.name,
-                portion: x.portion || 1,
-                baseCal: x.baseCal !== undefined ? x.baseCal : x.cal,
-                baseP: x.baseP !== undefined ? x.baseP : x.p,
-                baseC: x.baseC !== undefined ? x.baseC : x.c,
-                baseF: x.baseF !== undefined ? x.baseF : x.f,
-                cal: x.cal,
-                p: x.p,
-                c: x.c,
-                f: x.f
-            }))
+            items: items.map(x => {
+                const entry = {
+                    name: x.name,
+                    portion: x.portion || 1,
+                    baseCal: x.baseCal !== undefined ? x.baseCal : x.cal,
+                    baseP: x.baseP !== undefined ? x.baseP : x.p,
+                    baseC: x.baseC !== undefined ? x.baseC : x.c,
+                    baseF: x.baseF !== undefined ? x.baseF : x.f,
+                    cal: x.cal,
+                    p: x.p,
+                    c: x.c,
+                    f: x.f
+                };
+                if (x.baseSugar !== undefined || x.sugar !== undefined) {
+                    const pt = x.portion || 1;
+                    entry.baseSugar = x.baseSugar !== undefined ? Number(x.baseSugar) : Math.round(((Number(x.sugar) || 0) / pt) * 10) / 10;
+                    entry.sugar = x.sugar !== undefined ? Number(x.sugar) : Math.round(entry.baseSugar * pt * 10) / 10;
+                }
+                if (x.baseSodium !== undefined || x.sodium !== undefined) {
+                    const pt = x.portion || 1;
+                    entry.baseSodium = x.baseSodium !== undefined ? Number(x.baseSodium) : Math.round((Number(x.sodium) || 0) / pt);
+                    entry.sodium = x.sodium !== undefined ? Number(x.sodium) : Math.round(entry.baseSodium * pt);
+                }
+                return entry;
+            })
         };
 
         appState.mealCombos.push(newCombo);
@@ -156,7 +178,7 @@
         const nowTime = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
         combo.items.forEach(item => {
             const portion = item.portion || 1;
-            appState.logsByDate[todayStr].push({
+            const entry = {
                 id: 'meal_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
                 name: item.name,
                 portion,
@@ -170,7 +192,16 @@
                 f: item.f,
                 meal: targetMeal,
                 time: nowTime
-            });
+            };
+            if (item.baseSugar !== undefined || item.sugar !== undefined) {
+                entry.baseSugar = item.baseSugar !== undefined ? Number(item.baseSugar) : Math.round(((Number(item.sugar) || 0) / portion) * 10) / 10;
+                entry.sugar = item.sugar !== undefined ? Number(item.sugar) : Math.round(entry.baseSugar * portion * 10) / 10;
+            }
+            if (item.baseSodium !== undefined || item.sodium !== undefined) {
+                entry.baseSodium = item.baseSodium !== undefined ? Number(item.baseSodium) : Math.round((Number(item.sodium) || 0) / portion);
+                entry.sodium = item.sodium !== undefined ? Number(item.sodium) : Math.round(entry.baseSodium * portion);
+            }
+            appState.logsByDate[todayStr].push(entry);
         });
 
         saveStateSafe();
@@ -261,7 +292,7 @@
             appState.customPresets.forEach(f => {
                 if (f && f.name && !seen.has(f.name.toLowerCase())) {
                     seen.add(f.name.toLowerCase());
-                    allFoods.push({ name: f.name, cal: f.calories, p: f.protein, c: f.carbs, f: f.fat, cat: 'เมนูส่วนตัว' });
+                    allFoods.push({ name: f.name, cal: f.calories, p: f.protein, c: f.carbs, f: f.fat, sugar: f.sugar, sodium: f.sodium, cat: 'เมนูส่วนตัว' });
                 }
             });
         }
@@ -270,7 +301,7 @@
             (cat.foods || []).forEach(f => {
                 if (f && f.name && !seen.has(f.name.toLowerCase())) {
                     seen.add(f.name.toLowerCase());
-                    allFoods.push({ name: f.name, cal: f.calories, p: f.protein, c: f.carbs, f: f.fat, cat: cat.name });
+                    allFoods.push({ name: f.name, cal: f.calories, p: f.protein, c: f.carbs, f: f.fat, sugar: f.sugar, sodium: f.sodium, cat: cat.name });
                 }
             });
         });
@@ -347,7 +378,7 @@
     function addFoodObjectToComboEditor(encodedFood) {
         try {
             const food = JSON.parse(decodeURIComponent(encodedFood));
-            _editingComboItems.push({
+            const entry = {
                 name: food.name,
                 portion: 1,
                 baseCal: food.cal,
@@ -358,7 +389,16 @@
                 p: food.p,
                 c: food.c,
                 f: food.f
-            });
+            };
+            if (food.sugar !== undefined && isFinite(Number(food.sugar))) {
+                entry.baseSugar = Math.max(0, Math.round(Number(food.sugar) * 10) / 10);
+                entry.sugar = entry.baseSugar;
+            }
+            if (food.sodium !== undefined && isFinite(Number(food.sodium))) {
+                entry.baseSodium = Math.max(0, Math.round(Number(food.sodium)));
+                entry.sodium = entry.baseSodium;
+            }
+            _editingComboItems.push(entry);
             renderComboEditorItems();
             clearComboFoodSearch();
             showToastSafe(`✓ เพิ่ม "${food.name}" เข้าเซ็ตแล้ว`);
@@ -390,7 +430,7 @@
             appState.customPresets.forEach(f => {
                 if (f && !seen.has(f.name)) {
                     seen.add(f.name);
-                    allFoods.push({ name: f.name, cal: f.calories, p: f.protein, c: f.carbs, f: f.fat, cat: 'เมนูส่วนตัว' });
+                    allFoods.push({ name: f.name, cal: f.calories, p: f.protein, c: f.carbs, f: f.fat, sugar: f.sugar, sodium: f.sodium, cat: 'เมนูส่วนตัว' });
                 }
             });
         }
@@ -399,7 +439,7 @@
             (cat.foods || []).forEach(f => {
                 if (f && !seen.has(f.name)) {
                     seen.add(f.name);
-                    allFoods.push({ name: f.name, cal: f.calories, p: f.protein, c: f.carbs, f: f.fat, cat: cat.name });
+                    allFoods.push({ name: f.name, cal: f.calories, p: f.protein, c: f.carbs, f: f.fat, sugar: f.sugar, sodium: f.sodium, cat: cat.name });
                 }
             });
         });
@@ -414,7 +454,7 @@
         if (!select || !select.value) return alert('กรุณาเลือกเมนูจากคลังอาหารครับ');
         try {
             const food = JSON.parse(decodeURIComponent(select.value));
-            _editingComboItems.push({
+            const entry = {
                 name: food.name,
                 portion: 1,
                 baseCal: food.cal,
@@ -425,7 +465,16 @@
                 p: food.p,
                 c: food.c,
                 f: food.f
-            });
+            };
+            if (food.sugar !== undefined && isFinite(Number(food.sugar))) {
+                entry.baseSugar = Math.max(0, Math.round(Number(food.sugar) * 10) / 10);
+                entry.sugar = entry.baseSugar;
+            }
+            if (food.sodium !== undefined && isFinite(Number(food.sodium))) {
+                entry.baseSodium = Math.max(0, Math.round(Number(food.sodium)));
+                entry.sodium = entry.baseSodium;
+            }
+            _editingComboItems.push(entry);
             renderComboEditorItems();
             select.value = '';
         } catch (e) {
@@ -486,6 +535,14 @@
         it.p = Math.round(it.baseP * next * 10) / 10;
         it.c = Math.round(it.baseC * next * 10) / 10;
         it.f = Math.round(it.baseF * next * 10) / 10;
+        if (it.baseSugar !== undefined || it.sugar !== undefined) {
+            it.baseSugar = it.baseSugar !== undefined ? Number(it.baseSugar) : Math.round(((Number(it.sugar) || 0) / current) * 10) / 10;
+            it.sugar = Math.round(it.baseSugar * next * 10) / 10;
+        }
+        if (it.baseSodium !== undefined || it.sodium !== undefined) {
+            it.baseSodium = it.baseSodium !== undefined ? Number(it.baseSodium) : Math.round((Number(it.sodium) || 0) / current);
+            it.sodium = Math.round(it.baseSodium * next);
+        }
         renderComboEditorItems();
     }
 

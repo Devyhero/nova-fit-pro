@@ -433,6 +433,8 @@
             baseP: foodData.p,
             baseC: foodData.c,
             baseF: foodData.f,
+            baseSugar: Math.max(0, Math.round((Number(foodData.sugar) || 0) * 10) / 10),
+            baseSodium: Math.max(0, Math.round(Number(foodData.sodium) || 0)),
             time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
             meal: targetMeal,
             servingSize: scaled.servingSize,

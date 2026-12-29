@@ -2016,6 +2016,11 @@ server.listen(PORT, async () => {
             const healthUxSlideTitle = titleEl ? titleEl.textContent.trim() : '';
             const hasHealthUxInTour = healthUxSlideTitle.includes('เช็กอิน') || healthUxSlideTitle.includes('แอปสุขภาพ');
 
+            // Test Sugar & Sodium WHO slide in tour (Slide 9, index 8)
+            if (fnGoTo) window.goToTourSlide(8);
+            const sugarSodiumSlideTitle = titleEl ? titleEl.textContent.trim() : '';
+            const hasSugarSodiumInTour = sugarSodiumSlideTitle.includes('น้ำตาล') && sugarSodiumSlideTitle.includes('โซเดียม');
+
             // Test closing
             if (fnClose) window.closeAppTourModal();
             const isClosing = modal && !modal.classList.contains('modal-open');
@@ -2033,6 +2038,7 @@ server.listen(PORT, async () => {
                 hasPetInTour,
                 hasPeriodInTour,
                 hasHealthUxInTour,
+                hasSugarSodiumInTour,
                 isClosing
             };
         })()`);
@@ -2048,6 +2054,7 @@ server.listen(PORT, async () => {
             !tourTest.hasPetInTour ||
             !tourTest.hasPeriodInTour ||
             !tourTest.hasHealthUxInTour ||
+            !tourTest.hasSugarSodiumInTour ||
             !tourTest.isClosing) {
             throw new Error('Test 41: App Tour interactive guide failed: ' + JSON.stringify(tourTest));
         }
@@ -2183,7 +2190,7 @@ server.listen(PORT, async () => {
         })()`);
         console.log('v5.9.19 Features verified:', v5919Test);
 
-        if (v5919Test.slidesCount < 9 ||
+        if (v5919Test.slidesCount < 10 ||
             !v5919Test.slide2Title.includes('ติดตั้ง') ||
             v5919Test.hasPushInProfile ||
             v5919Test.hasSoundInProfile ||
@@ -3586,6 +3593,144 @@ server.listen(PORT, async () => {
             !step3Test.sugarOk ||
             !step3Test.sodiumOk) {
             throw new Error('Test 60: Step 3 Health Depth verification failed: ' + JSON.stringify(step3Test));
+        }
+
+        // Test 61: v5.9.41 Option A — Full WHO Sugar & Sodium Tracking
+        console.log('--- Test 61: v5.9.41 Full WHO Sugar & Sodium Tracking ---');
+        const sugarSodiumTest = await evalJs(`(() => {
+            const today = getTodayStr();
+            const origLogs = (state.logsByDate && state.logsByDate[today]) ? state.logsByDate[today].slice() : [];
+            const origCustom = Array.isArray(state.customPresets) ? state.customPresets.slice() : [];
+
+            // 1. Guardrail relocated inside #card_target, NOT inside #nfDailyCheckInBar, and visible at 0
+            const guardrailRow = document.getElementById('nfHealthGuardrailRow');
+            const cardTarget = document.getElementById('card_target');
+            const checkInBar = document.getElementById('nfDailyCheckInBar');
+            const barSugar = document.getElementById('barSugar');
+            const barSodium = document.getElementById('barSodium');
+            const tipEl = document.getElementById('nfGuardrailTip');
+
+            state.logsByDate[today] = [];
+            renderAll();
+            const inCardTarget = !!guardrailRow && !!cardTarget && cardTarget.contains(guardrailRow);
+            const notInCheckIn = !!guardrailRow && !!checkInBar && !checkInBar.contains(guardrailRow);
+            const visibleAtZero = !!guardrailRow && !guardrailRow.classList.contains('hidden');
+            const zeroSugarText = document.getElementById('nfGuardrailSugar')?.textContent || '';
+            const zeroSodiumText = document.getElementById('nfGuardrailSodium')?.textContent || '';
+
+            // 2. Every static food item in FOOD_DATABASE.categories has numeric sugar >= 0 and sodium >= 0
+            let totalDbFoods = 0;
+            let validMicroFoods = 0;
+            (window.FOOD_DATABASE?.categories || []).forEach(cat => {
+                (cat.foods || []).forEach(f => {
+                    if (f._isCentralAdminFood) return;
+                    totalDbFoods++;
+                    if (typeof f.sugar === 'number' && Number.isFinite(f.sugar) && f.sugar >= 0 &&
+                        typeof f.sodium === 'number' && Number.isFinite(f.sodium) && f.sodium >= 0) {
+                        validMicroFoods++;
+                    }
+                });
+            });
+
+            // 3. Adding food with sugar/sodium updates meal tag, progress bar & portion scaling
+            window._lastAddFoodTime = 0;
+            addFoodItem('ส้มตำไทยทดสอบ', 3, 35, 2, 180, 'lunch', 1, { sugar: 14, sodium: 1150 });
+            renderAll(); // flush rAF render synchronously for assertion
+            const added = state.logsByDate[today][state.logsByDate[today].length - 1];
+            const mealListHtml = document.getElementById('mealListContainer')?.textContent || '';
+            const sugarBarMidWidth = barSugar?.style.width || '0%';
+            const sodiumBarMidWidth = barSodium?.style.width || '0%';
+
+            updateMealItemPortion(added.id, 1); // 1x -> 2x
+            const scaledSugar = added.sugar;
+            const scaledSodium = added.sodium;
+            const overSugarClass = document.getElementById('nfGuardrailSugar')?.className || '';
+            const overBarSugarClass = barSugar?.className || '';
+            const overTipText = tipEl?.textContent || '';
+
+            // 4. Custom food optional inputs exist and persist
+            const inSugar = document.getElementById('inFoodSugar');
+            const inSodium = document.getElementById('inFoodSodium');
+            const hasCustomMicroInputs = !!inSugar && !!inSodium;
+
+            // 5. AI Voice Demo analysis includes sugar & sodium, scales with setAiVoiceItemPortion, and saves to logsByDate
+            const aiDemo = typeof simulateDemoVoiceTextAnalysis === 'function'
+                ? simulateDemoVoiceTextAnalysis('ข้าวมันไก่ไม่หนัง 1 จาน กับ ส้มตำ 1 จาน')
+                : null;
+            let voiceDemoOk = false;
+            let voiceScaleOk = false;
+            let voiceSaveOk = false;
+            if (aiDemo && Array.isArray(aiDemo.items) && aiDemo.items.length >= 2) {
+                voiceDemoOk = aiDemo.totalSugar > 0 && aiDemo.totalSodium > 0 &&
+                    aiDemo.items.every(it => typeof it.sugar === 'number' && typeof it.sodium === 'number');
+                renderAiVoiceResultView(aiDemo, true, false);
+                const firstOrigSugar = Number(aiDemo.items[0].sugar) || 0;
+                const firstOrigSodium = Number(aiDemo.items[0].sodium) || 0;
+                setAiVoiceItemPortion(0, 2);
+                voiceScaleOk = aiDemo.items[0].sugar === Math.round(firstOrigSugar * 2 * 10) / 10 &&
+                    aiDemo.items[0].sodium === Math.round(firstOrigSodium * 2);
+                const preLen = state.logsByDate[today].length;
+                saveAiVoiceAnalyzedMeals();
+                const voiceSavedItems = state.logsByDate[today].slice(preLen);
+                voiceSaveOk = voiceSavedItems.length >= 2 &&
+                    voiceSavedItems.every(x => typeof x.sugar === 'number' && typeof x.sodium === 'number');
+            }
+
+            // 6. Editable AI photo micro inputs exist
+            const aiResSugarEl = document.getElementById('aiResSugar');
+            const aiResSodiumEl = document.getElementById('aiResSodium');
+            const aiResInputsEditable = !!aiResSugarEl && aiResSugarEl.tagName === 'INPUT' &&
+                !!aiResSodiumEl && aiResSodiumEl.tagName === 'INPUT';
+
+            // 7. Mobile horizontal overflow check
+            const noHorizontalOverflow = document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+
+            // Restore clean state
+            state.logsByDate[today] = origLogs;
+            state.customPresets = origCustom;
+            renderAll();
+
+            return {
+                inCardTarget,
+                notInCheckIn,
+                visibleAtZero,
+                zeroSugarText,
+                zeroSodiumText,
+                totalDbFoods,
+                validMicroFoods,
+                allDbFoodsValid: totalDbFoods === 277 && validMicroFoods === totalDbFoods,
+                mealTagVisible: mealListHtml.includes('น้ำตาล 14g') && mealListHtml.includes('โซเดียม 1,150mg'),
+                sugarBarMidWidth,
+                sodiumBarMidWidth,
+                midBarsOk: sugarBarMidWidth === '58%' && sodiumBarMidWidth === '57%',
+                scaledOk: scaledSugar === 28 && scaledSodium === 2300,
+                overWarningOk: overSugarClass.includes('rose') && overBarSugarClass.includes('rose') && overTipText.includes('เกินเกณฑ์'),
+                hasCustomMicroInputs,
+                voiceDemoOk,
+                voiceScaleOk,
+                voiceSaveOk,
+                aiResInputsEditable,
+                noHorizontalOverflow
+            };
+        })()`);
+        console.log('Full WHO Sugar & Sodium Tracking verified:', sugarSodiumTest);
+        if (!sugarSodiumTest.inCardTarget ||
+            !sugarSodiumTest.notInCheckIn ||
+            !sugarSodiumTest.visibleAtZero ||
+            !sugarSodiumTest.zeroSugarText.includes('0 / 24g') ||
+            !sugarSodiumTest.zeroSodiumText.includes('0 / 2,000mg') ||
+            !sugarSodiumTest.allDbFoodsValid ||
+            !sugarSodiumTest.mealTagVisible ||
+            !sugarSodiumTest.midBarsOk ||
+            !sugarSodiumTest.scaledOk ||
+            !sugarSodiumTest.overWarningOk ||
+            !sugarSodiumTest.hasCustomMicroInputs ||
+            !sugarSodiumTest.voiceDemoOk ||
+            !sugarSodiumTest.voiceScaleOk ||
+            !sugarSodiumTest.voiceSaveOk ||
+            !sugarSodiumTest.aiResInputsEditable ||
+            !sugarSodiumTest.noHorizontalOverflow) {
+            throw new Error('Test 61: Full WHO Sugar & Sodium Tracking failed: ' + JSON.stringify(sugarSodiumTest));
         }
 
         ws.close();

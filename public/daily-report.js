@@ -46,6 +46,8 @@
         const sumC = Math.round(meals.reduce((s, m) => s + m.c, 0));
         const sumF = Math.round(meals.reduce((s, m) => s + m.f, 0));
         const sumCal = Math.round(meals.reduce((s, m) => s + m.cal, 0));
+        const sumSugar = Math.round(meals.reduce((s, m) => s + (Number(m?.sugar) || 0), 0) * 10) / 10;
+        const sumSodium = Math.round(meals.reduce((s, m) => s + (Number(m?.sodium) || 0), 0));
 
         const dayWorkouts = (appState.workoutsByDate && appState.workoutsByDate[dStr]) || [];
         const burnedCal = dayWorkouts.reduce((s, w) => s + w.cal, 0);
@@ -120,6 +122,18 @@
                     ${rowHtml('🥩 โปรตีน (Protein)', sumP, t.pGram, diffP, 'g', 'text-blue-500')}
                     ${rowHtml('🍚 คาร์โบไฮเดรต (Carbs)', sumC, t.cGram, diffC, 'g', 'text-amber-500')}
                     ${rowHtml('🥑 ไขมัน (Fat)', sumF, t.fGram, diffF, 'g', 'text-rose-500')}
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20">
+                            <span class="font-bold text-purple-600 dark:text-purple-400 text-[11px] block">🍬 น้ำตาล (WHO)</span>
+                            <span class="font-bold text-xs tabular-nums ${sumSugar > 24 ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400'}">${sumSugar} / 24g</span>
+                            <span class="block text-[10px] ${sumSugar > 24 ? 'text-rose-500' : 'text-slate-400'}">${sumSugar > 24 ? 'เกินเกณฑ์ WHO' : 'อยู่ในเกณฑ์ WHO'}</span>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/20">
+                            <span class="font-bold text-cyan-600 dark:text-cyan-400 text-[11px] block">🧂 โซเดียม (WHO)</span>
+                            <span class="font-bold text-xs tabular-nums ${sumSodium > 2000 ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400'}">${sumSodium.toLocaleString()} / 2,000mg</span>
+                            <span class="block text-[10px] ${sumSodium > 2000 ? 'text-rose-500' : 'text-slate-400'}">${sumSodium > 2000 ? 'เกินเกณฑ์ WHO' : 'อยู่ในเกณฑ์ WHO'}</span>
+                        </div>
+                    </div>
                     <div class="flex items-center justify-between p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/20">
                         <div>
                             <span class="font-bold text-sky-500">💧 น้ำดื่มสะอาด (Water)</span>

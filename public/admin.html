@@ -750,12 +750,26 @@
                             <p class="text-xs text-slate-400">บันทึกประวัติการพัฒนาสถาปัตยกรรมระบบ, ฟังก์ชันแอดมิน, ความปลอดภัย และโครงสร้างฐานข้อมูล</p>
                         </div>
                         <span class="px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-mono text-xs font-bold">
-                            Current Version: v5.9.40
+                            Current Version: v5.9.41
                         </span>
                     </div>
 
                     <!-- Changelog Entries List -->
                     <div class="space-y-3.5 text-xs">
+                        <!-- Release: v5.9.41 -->
+                        <div class="p-4 rounded-2xl bg-gradient-to-r from-purple-500/10 via-cyan-500/5 to-emerald-500/10 border border-purple-500/30 space-y-2">
+                            <div class="flex items-center justify-between flex-wrap gap-2">
+                                <span class="font-bold text-purple-600 dark:text-purple-400 text-sm">🧂 v5.9.41 (Option A — Full WHO Sugar &amp; Sodium Tracking Across DB, AI Photo/Voice, Meal List &amp; Daily Report)</span>
+                                <span class="text-slate-400 font-mono text-[11px]">29 ธ.ค. 2026</span>
+                            </div>
+                            <ul class="list-disc list-inside text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed">
+                                <li><b>📊 Always-Visible WHO Guardrail UI (<code>public/index.html</code> &amp; <code>public/health-nav.js</code>):</b> ย้าย <code>#nfHealthGuardrailRow</code> ออกจาก <code>#nfDailyCheckInBar</code> มาไว้ใต้แถบโปรเกรส P/C/F ใน <code>#card_target</code> แสดงตลอดเวลาแม้ยอดรวมเป็น 0 พร้อม progress bars (<code>#barSugar</code>, <code>#barSodium</code>) และ dynamic status/advice (<code>#nfGuardrailTip</code>)</li>
+                                <li><b>🍽️ Complete Food Database Calibration (<code>public/food-db.js</code>):</b> เพิ่มฟิลด์ตัวเลข <code>sugar</code> (g) และ <code>sodium</code> (mg) ให้ครบทั้ง 277 เมนูใน 14 หมวด รวมถึง <code>baseSugar</code>/<code>baseSodium</code>/<code>sugar</code>/<code>sodium</code> ใน <code>DEFAULT_MEAL_COMBOS</code></li>
+                                <li><b>🔗 Core Meal Pipeline, Scaling &amp; Combos (<code>app.js</code>, <code>meal-combos.js</code>, <code>nutrition-scanner.js</code>, <code>daily-report.js</code>):</b> อัปเกรด <code>loadState()</code> migration, <code>applyCentralFoodsFromCloud()</code>, <code>addFoodItem()</code> (backward-compatible 8th param <code>extraMicro</code>), <code>openFoodMealPicker()</code>, <code>updateMealItemPortion()</code>, <code>copyYesterdayMeals()</code>, <code>addCustomFood()</code> (optional <code>#inFoodSugar</code>/<code>#inFoodSodium</code>), per-item micro tags ใน <code>#mealListContainer</code>, combo CRUD/editor และ WHO summary ใน <code>openDailyReportModal()</code></li>
+                                <li><b>🤖 AI Photo &amp; Voice/Text Extension (<code>public/ai-snap.js</code>):</b> เพิ่ม schema <code>sugar</code>/<code>sodium</code> ใน prompt อาหารจานเดียวและ AI Voice/Text, เติมค่าใน <code>DEMO_AI_FOODS</code> และ <code>simulateDemoVoiceTextAnalysis()</code>, แปลง <code>#aiResSugar</code>/<code>#aiResSodium</code> เป็น editable numeric inputs, เพิ่ม <code>#aiVoiceMicroSummaryRow</code> + scaling ใน <code>setAiVoiceItemPortion()</code> และ persist ลง custom presets/recent photos</li>
+                                <li><b>🧭 App Tour Slide 9/10 &amp; Tests 41, 43, 60–61:</b> เพิ่มสไลด์แนะนำน้ำตาล/โซเดียม WHO ใน <code>TOUR_SLIDES</code> (<code>prestige-wardrobe.js</code>) และเพิ่ม CDP Test 61 ตรวจครอบคลุมทุกช่องทาง</li>
+                            </ul>
+                        </div>
                         <!-- Release: v5.9.40 -->
                         <div class="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-cyan-500/10 border border-emerald-500/30 space-y-2">
                             <div class="flex items-center justify-between flex-wrap gap-2">
@@ -2404,7 +2418,7 @@
     <div id="toastContainer" class="fixed bottom-6 left-1/2 -translate-x-1/2 sm:left-auto sm:right-5 sm:translate-x-0 z-[100001] flex flex-col items-center sm:items-end gap-2 pointer-events-none max-w-[92vw] w-auto"></div>
 
     <!-- Admin Logic Script -->
-    <script type="module" src="admin.js?v=5.9.40"></script>
+    <script type="module" src="admin.js?v=5.9.41"></script>
 
 </body>
 

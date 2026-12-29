@@ -1,5 +1,5 @@
-// NovaFit Pro Service Worker (v5.9.40)
-const CACHE_NAME = 'novafit-pro-v5.9.40-cache';
+// NovaFit Pro Service Worker (v5.9.41)
+const CACHE_NAME = 'novafit-pro-v5.9.41-cache';
 const PRECACHE_ASSETS = [
     './',
     './index.html',

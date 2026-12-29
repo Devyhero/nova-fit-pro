@@ -8,8 +8,8 @@
 
 | File | Approximate Size | Responsibility |
 |---|---|---|
-| `public/index.html` | ~435 KB (5,134 lines) | User interface, section accordions, all modal templates, SW bootstrap |
-| `public/app.js` | ~170 KB (2,966 lines) | Core business logic, macro calculation, meals logging, modals |
+| `public/index.html` | ~440 KB (5,699 lines) | User interface, section accordions, all modal templates, SW bootstrap |
+| `public/app.js` | ~175 KB (3,163 lines) | Core business logic, macro calculation, meals logging, modals |
 | `public/period-tracker.js` | ~35 KB (901 lines) | Smart Menstrual & Hormone Cycle Tracker: 4-phase analysis, triple-channel alert engine (Bell, Web Push & MeowNova), daily flow/symptom logger |
 | `public/web-push.js` | ~8 KB (198 lines) | Web push notifications permission, FCM integration, status UI & local watch tests |
 | `public/water-tracker.js` | ~8 KB (165 lines) | Water intake calculator, targets, clickable glass icons, progress bar & hydration advice |
@@ -19,12 +19,12 @@
 | `public/daily-report.js` | ~12 KB (266 lines) | Daily nutrition & deficit report modal, release changelog modal, PWA update prompt & version badges |
 | `public/data-backup.js` | ~7 KB (158 lines) | JSON data backup export, backup file restore, factory reset & PWA install prompts |
 | `public/quick-add.js` | ~10 KB (243 lines) | Apple-grade smooth animated modal controller, profile drawer, onboarding prompt (auto-prompts App Tour on new version) & quick meal logger |
-| `public/health-nav.js` | ~22 KB (651 lines) | Health-First Remaining Calories Hero, 7-Day Date Strip, Native Mobile Multi-Tab Bottom Nav, Quick Log Action Sheet, 7-Day Moving Average Weight Trend, Daily Sleep/Energy Check-in, Balance Score & WHO Sugar/Sodium Guardrail |
+| `public/health-nav.js` | ~24 KB (691 lines) | Health-First Remaining Calories Hero, 7-Day Date Strip, Native Mobile Multi-Tab Bottom Nav, Quick Log Action Sheet, 7-Day Moving Average Weight Trend, Daily Sleep/Energy Check-in, Balance Score & always-visible WHO Sugar/Sodium Guardrail progress bars |
 | `public/pet-companion.js` | ~56 KB (1,423 lines) | Fitness Pet Companion: 3 elemental species (Sparky, Rocky, Dewy), 5 stages evolution, TCG collectible rarity frames, mythic holographic foil effects, mystery silhouette cards, active days tracking, Admin Sandbox Engine & 1-click fresh reset |
 | `public/meal-combos.js` | ~35 KB (618 lines) | Meal combos (sets), yesterday copying & visual portion editor modal |
 | `public/living-companion.js` | ~52 KB (918 lines) | Living companion empathy nudges, LRU speech diversity, milestone celebration confetti, quotes & timers |
 | `public/mascot-companion.js` | ~50 KB (1,239 lines) | MeowNova avocado cat mascot, 5-mood sprite engine, LRU speech diversity, quick action hub & AI health coach |
-| `public/prestige-wardrobe.js` | ~47 KB (872 lines) | Prestige avatar frames, anti-cheat streak engine, app tour guide (9 slides including Pet Companion, Period Tracker & Health-First UX) & profile customizer |
+| `public/prestige-wardrobe.js` | ~47 KB (880 lines) | Prestige avatar frames, anti-cheat streak engine, app tour guide (10 slides including Pet Companion, Period Tracker, Health-First UX & WHO Sugar/Sodium) & profile customizer |
 | `public/share-card.js` | ~30 KB (612 lines) | High-resolution 1080x1420 HTML5 Canvas daily summary share card generator |
 | `public/fasting-engine.js` | ~20 KB (431 lines) | Intermittent Fasting (IF) timer engine, progress rings, stage notifications |
 | `public/meal-combos.js` | ~30 KB (618 lines) | Meal combos (sets), copy meal from yesterday, visual ingredient portion editor |
@@ -41,7 +41,7 @@
 | `public/sw.js` | ~7 KB | PWA Service Worker, precaching, cache-busting, skipWaiting lifecycle |
 | `public/version.json` | ~2 KB | App version manifest for PWA update checks |
 | `scripts/test-preflight.js` | ~10 KB | Syntax checker, HTML tag balance, asset verification, version alignment |
-| `scripts/test-browser-cdp.js`| ~165 KB | 60 automated browser E2E tests via Chrome DevTools Protocol |
+| `scripts/test-browser-cdp.js`| ~170 KB | 61 automated browser E2E tests via Chrome DevTools Protocol |
 | `firestore.rules` | ~3.7 KB | Firestore security rules (role-based user vs admin permissions) |
 | `GEMINI.md` | ~8.5 KB | Core AI workflow rules, 2-device sync standards, release protocols |
 
@@ -53,7 +53,7 @@ Persisted in `localStorage.getItem('fitmacro_pro_v4_state')` and synchronized to
 
 ```javascript
 state = {
-    version: '5.9.30',                 // Current semantic version
+    version: '5.9.41',                 // Current semantic version
     theme: 'dark' | 'light',           // App theme
     selectedDate: 'YYYY-MM-DD',        // Active viewing date (resets to today on boot)
     lastActiveDate: 'YYYY-MM-DD',      // Last recorded activity date
@@ -68,7 +68,7 @@ state = {
         smartProteinCap: true          // Clinical protein ceiling (1.6 - 2.2 g/kg)
     },
     logsByDate: {                      // Daily meal logs
-        "YYYY-MM-DD": [ { name, p, c, f, cal, portion, meal, servingSize, timestamp } ]
+        "YYYY-MM-DD": [ { name, p, c, f, cal, sugar, sodium, baseSugar, baseSodium, portion, meal, servingSize, timestamp } ]
     },
     supplementList: [                  // Full CRUD supplements & vitamins
         { id, name, time, icon, isCustom }

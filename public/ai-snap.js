@@ -161,6 +161,8 @@ const DEMO_AI_FOODS = [
         p: 28,
         c: 62,
         f: 20,
+        sugar: 4,
+        sodium: 1080,
         confidence: "high",
         ingredients: ["ข้าวสวย 1.5 ทัพพี", "เนื้อหมูผัดกระเทียมพริกไทย 120g", "แตงกวาสดหั่นแว่น", "ผักชีโรยหน้า"],
         healthyTip: "💡 แนะนำ: หมูกระเทียมโปรตีนเน้นๆ มีแตงกวาเพิ่มใยอาหาร หากเลือกหมูเนื้อแดงไม่ติดมันจะช่วยลดไขมันได้อีกครับ"
@@ -172,6 +174,8 @@ const DEMO_AI_FOODS = [
         p: 26,
         c: 65,
         f: 28,
+        sugar: 5,
+        sodium: 1220,
         confidence: "high",
         ingredients: ["ข้าวสวย 1.5 ทัพพี", "หมูสับติดมันเล็กน้อย 100g", "ไข่ดาวทอดกรอบ 1 ฟอง", "ใบกะเพรา พริก กระเทียม"],
         healthyTip: "💡 แนะนำ: หากเปลี่ยนเป็นไข่ต้มและผัดน้ำมันน้อย จะลดแคลอรีลงได้ถึง 120-150 kcal"
@@ -183,6 +187,8 @@ const DEMO_AI_FOODS = [
         p: 38,
         c: 32,
         f: 8,
+        sugar: 14,
+        sodium: 1320,
         confidence: "high",
         ingredients: ["มะละกอดิบ ถั่วลิสง กุ้งแห้ง", "อกไก่ย่างลอกหนัง 150g", "พริก มะนาว น้ำปลา"],
         healthyTip: "🌟 ยอดเยี่ยม: โปรตีนสูงมาก ไขมันต่ำ เหมาะสำหรับมื้อลีนสร้างกล้ามเนื้อ"
@@ -194,6 +200,8 @@ const DEMO_AI_FOODS = [
         p: 32,
         c: 62,
         f: 14,
+        sugar: 3.5,
+        sodium: 980,
         confidence: "high",
         ingredients: ["ข้าวมันหุงน้ำซุปไก่", "เนื้ออกไก่ต้มลอกหนัง", "แตงกวา น้ำจิ้มเต้าเจี้ยว"],
         healthyTip: "💡 เคล็ดลับ: สั่งไม่เอาหนังช่วยลดไขมันอิ่มตัวได้มากกว่า 10-12 กรัม"
@@ -552,6 +560,8 @@ async function analyzeAiPhoto() {
   "p": ตัวเลขโปรตีน (กรัม),
   "c": ตัวเลขคาร์โบไฮเดรต (กรัม),
   "f": ตัวเลขไขมัน (กรัม),
+  "sugar": ตัวเลขประมาณการน้ำตาลรวม (กรัม ทศนิยมได้),
+  "sodium": ตัวเลขประมาณการโซเดียมรวม (มิลลิกรัม),
   "ingredients": ["วัตถุดิบ 1", "วัตถุดิบ 2", "วัตถุดิบ 3"],
   "confidence": "high หรือ medium หรือ low",
   "healthyTip": "คำแนะนำโภชนาการสั้นๆ 1 ประโยค"
@@ -707,10 +717,14 @@ function renderAiAnalysisResult(result, isDemo = false) {
         microRow.classList.toggle('hidden', !hasSugarOrSodium);
     }
     if (txtSugar) {
-        txtSugar.textContent = result.sugar !== undefined ? result.sugar : '0';
+        const sVal = result.sugar !== undefined && result.sugar !== null ? Math.max(0, Math.round((Number(result.sugar) || 0) * 10) / 10) : 0;
+        if ('value' in txtSugar) txtSugar.value = sVal;
+        else txtSugar.textContent = sVal;
     }
     if (txtSodium) {
-        txtSodium.textContent = result.sodium !== undefined ? result.sodium : '0';
+        const soVal = result.sodium !== undefined && result.sodium !== null ? Math.max(0, Math.round(Number(result.sodium) || 0)) : 0;
+        if ('value' in txtSodium) txtSodium.value = soVal;
+        else txtSodium.textContent = soVal;
     }
 
     if (demoBadge) {
@@ -786,6 +800,17 @@ function saveAiAnalyzedMeal() {
     if (!window.state.logsByDate[dStr]) window.state.logsByDate[dStr] = [];
 
     const isLabel = _currentAiPhotoSubMode === 'label';
+    const inSugarEl = document.getElementById('aiResSugar');
+    const inSodiumEl = document.getElementById('aiResSodium');
+    const portionMult = _currentAiPortionMultiplier || 1;
+    const rawSugarStr = inSugarEl ? ('value' in inSugarEl ? String(inSugarEl.value || '').trim() : String(inSugarEl.textContent || '').trim()) : '';
+    const rawSodiumStr = inSodiumEl ? ('value' in inSodiumEl ? String(inSodiumEl.value || '').trim() : String(inSodiumEl.textContent || '').trim()) : '';
+    const sugarVal = (rawSugarStr !== '' && isFinite(parseFloat(rawSugarStr)))
+        ? Math.max(0, Math.round(parseFloat(rawSugarStr) * 10) / 10)
+        : (_currentAiAnalyzedData?.sugar !== undefined && _currentAiAnalyzedData?.sugar !== null ? Math.max(0, Math.round((Number(_currentAiAnalyzedData.sugar) || 0) * 10) / 10) : undefined);
+    const sodiumVal = (rawSodiumStr !== '' && isFinite(parseFloat(rawSodiumStr)))
+        ? Math.max(0, Math.round(parseFloat(rawSodiumStr)))
+        : (_currentAiAnalyzedData?.sodium !== undefined && _currentAiAnalyzedData?.sodium !== null ? Math.max(0, Math.round(Number(_currentAiAnalyzedData.sodium) || 0)) : undefined);
     const uniqueId = (isLabel ? 'label_' : 'ai_') + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
     const newLogItem = {
         id: uniqueId,
@@ -794,9 +819,9 @@ function saveAiAnalyzedMeal() {
         p,
         c,
         f,
-        sugar: _currentAiAnalyzedData?.sugar !== undefined ? _currentAiAnalyzedData.sugar : undefined,
-        sodium: _currentAiAnalyzedData?.sodium !== undefined ? _currentAiAnalyzedData.sodium : undefined,
-        portion: _currentAiPortionMultiplier || 1,
+        sugar: sugarVal,
+        sodium: sodiumVal,
+        portion: portionMult,
         baseCal: _currentAiBaseAnalyzedData?.cal || cal,
         baseP: _currentAiBaseAnalyzedData?.p || p,
         baseC: _currentAiBaseAnalyzedData?.c || c,
@@ -807,6 +832,16 @@ function saveAiAnalyzedMeal() {
         timestamp: Date.now(),
         source: isLabel ? 'ai_nutrition_label' : 'ai_snap'
     };
+    if (sugarVal !== undefined) {
+        newLogItem.baseSugar = (_currentAiBaseAnalyzedData?.sugar !== undefined && isFinite(Number(_currentAiBaseAnalyzedData.sugar)))
+            ? Math.max(0, Math.round((Number(_currentAiBaseAnalyzedData.sugar) || 0) * 10) / 10)
+            : Math.round((sugarVal / portionMult) * 10) / 10;
+    }
+    if (sodiumVal !== undefined) {
+        newLogItem.baseSodium = (_currentAiBaseAnalyzedData?.sodium !== undefined && isFinite(Number(_currentAiBaseAnalyzedData.sodium)))
+            ? Math.max(0, Math.round(Number(_currentAiBaseAnalyzedData.sodium) || 0))
+            : Math.round(sodiumVal / portionMult);
+    }
 
     window.state.logsByDate[dStr].push(newLogItem);
     if (window.saveState) window.saveState();
@@ -821,6 +856,8 @@ function saveAiAnalyzedMeal() {
         p,
         c,
         f,
+        sugar: sugarVal,
+        sodium: sodiumVal,
         servingSize: newLogItem.servingSize,
         ingredients: _currentAiAnalyzedData?.ingredients || [],
         healthyTip: _currentAiAnalyzedData?.healthyTip || ''
@@ -877,6 +914,8 @@ function addCurrentAiSnapToCustomFood() {
     const inP = document.getElementById('aiResP');
     const inC = document.getElementById('aiResC');
     const inF = document.getElementById('aiResF');
+    const inSugar = document.getElementById('aiResSugar');
+    const inSodium = document.getElementById('aiResSodium');
     const txtServing = document.getElementById('aiResServing');
 
     const name = inName ? inName.value.trim() : (_currentAiAnalyzedData?.foodName || '');
@@ -888,30 +927,30 @@ function addCurrentAiSnapToCustomFood() {
     const p = Math.round(Number(inP?.value) || 0);
     const c = Math.round(Number(inC?.value) || 0);
     const f = Math.round(Number(inF?.value) || 0);
+    const rawSugar = inSugar ? ('value' in inSugar ? String(inSugar.value || '').trim() : String(inSugar.textContent || '').trim()) : '';
+    const rawSodium = inSodium ? ('value' in inSodium ? String(inSodium.value || '').trim() : String(inSodium.textContent || '').trim()) : '';
+    const sugar = rawSugar !== '' && isFinite(parseFloat(rawSugar)) ? Math.max(0, Math.round(parseFloat(rawSugar) * 10) / 10) : undefined;
+    const sodium = rawSodium !== '' && isFinite(parseFloat(rawSodium)) ? Math.max(0, Math.round(parseFloat(rawSodium))) : undefined;
     const serving = (txtServing?.textContent || _currentAiAnalyzedData?.servingSize || '1 ที่').trim();
+
+    const presetObj = {
+        name,
+        servingSize: serving,
+        calories: cal,
+        protein: p,
+        carbs: c,
+        fat: f,
+        isCustom: true
+    };
+    if (sugar !== undefined) presetObj.sugar = sugar;
+    if (sodium !== undefined) presetObj.sodium = sodium;
 
     const existingIdx = window.state.customPresets.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
     if (existingIdx >= 0) {
-        window.state.customPresets[existingIdx] = {
-            name,
-            servingSize: serving,
-            calories: cal,
-            protein: p,
-            carbs: c,
-            fat: f,
-            isCustom: true
-        };
+        window.state.customPresets[existingIdx] = presetObj;
         if (window.showToast) window.showToast(`💾 อัปเดต "${name}" ในคลังอาหารแล้ว!`);
     } else {
-        window.state.customPresets.push({
-            name,
-            servingSize: serving,
-            calories: cal,
-            protein: p,
-            carbs: c,
-            fat: f,
-            isCustom: true
-        });
+        window.state.customPresets.push(presetObj);
         if (window.showToast) window.showToast(`💾 บันทึก "${name}" ลงคลังอาหารเรียบร้อย!`);
     }
 
@@ -965,12 +1004,15 @@ function saveAiVoiceItemToCustomFood(idx) {
     const c = Math.round(Number(item.c) || 0);
     const f = Math.round(Number(item.f) || 0);
     const serving = item.servingSize || '1 ที่';
+    const presetObj = { name, servingSize: serving, calories: cal, protein: p, carbs: c, fat: f, isCustom: true };
+    if (item.sugar !== undefined && isFinite(Number(item.sugar))) presetObj.sugar = Math.max(0, Math.round(Number(item.sugar) * 10) / 10);
+    if (item.sodium !== undefined && isFinite(Number(item.sodium))) presetObj.sodium = Math.max(0, Math.round(Number(item.sodium)));
 
     const existingIdx = window.state.customPresets.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
     if (existingIdx >= 0) {
-        window.state.customPresets[existingIdx] = { name, servingSize: serving, calories: cal, protein: p, carbs: c, fat: f, isCustom: true };
+        window.state.customPresets[existingIdx] = presetObj;
     } else {
-        window.state.customPresets.push({ name, servingSize: serving, calories: cal, protein: p, carbs: c, fat: f, isCustom: true });
+        window.state.customPresets.push(presetObj);
     }
     if (window.showToast) window.showToast(`💾 บันทึก "${name}" ลงคลังอาหารส่วนตัวแล้ว!`);
     if (window.saveState) window.saveState();
@@ -997,11 +1039,14 @@ function saveAllAiVoiceItemsToLibrary() {
         const c = Math.round(Number(item.c) || 0);
         const f = Math.round(Number(item.f) || 0);
         const serving = item.servingSize || '1 ที่';
+        const presetObj = { name, servingSize: serving, calories: cal, protein: p, carbs: c, fat: f, isCustom: true };
+        if (item.sugar !== undefined && isFinite(Number(item.sugar))) presetObj.sugar = Math.max(0, Math.round(Number(item.sugar) * 10) / 10);
+        if (item.sodium !== undefined && isFinite(Number(item.sodium))) presetObj.sodium = Math.max(0, Math.round(Number(item.sodium)));
         const existingIdx = window.state.customPresets.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
         if (existingIdx >= 0) {
-            window.state.customPresets[existingIdx] = { name, servingSize: serving, calories: cal, protein: p, carbs: c, fat: f, isCustom: true };
+            window.state.customPresets[existingIdx] = presetObj;
         } else {
-            window.state.customPresets.push({ name, servingSize: serving, calories: cal, protein: p, carbs: c, fat: f, isCustom: true });
+            window.state.customPresets.push(presetObj);
         }
     });
 
@@ -1106,6 +1151,8 @@ function saveToRecentPhotos(dishData, rawDataUrl) {
             p: Math.round(Number(dishData.p) || 0),
             c: Math.round(Number(dishData.c) || 0),
             f: Math.round(Number(dishData.f) || 0),
+            sugar: (dishData.sugar !== undefined && dishData.sugar !== null && isFinite(Number(dishData.sugar))) ? Math.max(0, Math.round(Number(dishData.sugar) * 10) / 10) : undefined,
+            sodium: (dishData.sodium !== undefined && dishData.sodium !== null && isFinite(Number(dishData.sodium))) ? Math.max(0, Math.round(Number(dishData.sodium))) : undefined,
             servingSize: dishData.servingSize || '1 ที่',
             ingredients: Array.isArray(dishData.ingredients) ? dishData.ingredients : [],
             healthyTip: dishData.healthyTip || '',
@@ -1378,13 +1425,15 @@ function setAiResultPortionMultiplier(mult) {
         const txtSugar = document.getElementById('aiResSugar');
         const txtSodium = document.getElementById('aiResSodium');
         if (txtSugar && base.sugar !== undefined) {
-            const newSugar = Math.round((Number(base.sugar) || 0) * m * 10) / 10;
-            txtSugar.textContent = newSugar;
+            const newSugar = Math.max(0, Math.round((Number(base.sugar) || 0) * m * 10) / 10);
+            if ('value' in txtSugar) txtSugar.value = newSugar;
+            else txtSugar.textContent = newSugar;
             if (_currentAiAnalyzedData) _currentAiAnalyzedData.sugar = newSugar;
         }
         if (txtSodium && base.sodium !== undefined) {
-            const newSodium = Math.round((Number(base.sodium) || 0) * m);
-            txtSodium.textContent = newSodium;
+            const newSodium = Math.max(0, Math.round((Number(base.sodium) || 0) * m));
+            if ('value' in txtSodium) txtSodium.value = newSodium;
+            else txtSodium.textContent = newSodium;
             if (_currentAiAnalyzedData) _currentAiAnalyzedData.sodium = newSodium;
         }
         if (txtServing) {
@@ -1555,7 +1604,9 @@ function simulateDemoVoiceTextAnalysis(text) {
             cal: noSkin ? 510 : 590,
             p: 34,
             c: 62,
-            f: noSkin ? 12 : 22
+            f: noSkin ? 12 : 22,
+            sugar: 3.5,
+            sodium: noSkin ? 980 : 1080
         });
         if (noSkin) tip = '🌟 ยอดเยี่ยม: สั่งไม่เอาหนังช่วยลดไขมันอิ่มตัวได้มากกว่า 10g!';
     }
@@ -1567,7 +1618,9 @@ function simulateDemoVoiceTextAnalysis(text) {
             cal: 0,
             p: 0,
             c: 0,
-            f: 0
+            f: 0,
+            sugar: 0,
+            sodium: 35
         });
     }
 
@@ -1578,7 +1631,9 @@ function simulateDemoVoiceTextAnalysis(text) {
             cal: 580,
             p: 26,
             c: 62,
-            f: 24
+            f: 24,
+            sugar: 5,
+            sodium: 1180
         });
     }
 
@@ -1589,7 +1644,9 @@ function simulateDemoVoiceTextAnalysis(text) {
             cal: 115,
             p: 7,
             c: 1,
-            f: 9
+            f: 9,
+            sugar: 0.5,
+            sodium: 110
         });
     }
 
@@ -1600,7 +1657,9 @@ function simulateDemoVoiceTextAnalysis(text) {
             cal: 75,
             p: 7,
             c: 0.5,
-            f: 5
+            f: 5,
+            sugar: 0.5,
+            sodium: 70
         });
     }
 
@@ -1611,7 +1670,9 @@ function simulateDemoVoiceTextAnalysis(text) {
             cal: 120,
             p: 25,
             c: 2,
-            f: 1
+            f: 1,
+            sugar: 1,
+            sodium: 120
         });
     }
 
@@ -1622,7 +1683,9 @@ function simulateDemoVoiceTextAnalysis(text) {
             cal: 130,
             p: 3,
             c: 16,
-            f: 5
+            f: 5,
+            sugar: 7,
+            sodium: 100
         });
     }
 
@@ -1633,7 +1696,9 @@ function simulateDemoVoiceTextAnalysis(text) {
             cal: 120,
             p: 4,
             c: 24,
-            f: 2
+            f: 2,
+            sugar: 14,
+            sodium: 1150
         });
     }
 
@@ -1644,7 +1709,9 @@ function simulateDemoVoiceTextAnalysis(text) {
             cal: 195,
             p: 38,
             c: 2,
-            f: 4
+            f: 4,
+            sugar: 1,
+            sodium: 380
         });
     }
 
@@ -1655,7 +1722,9 @@ function simulateDemoVoiceTextAnalysis(text) {
             cal: 480,
             p: 24,
             c: 55,
-            f: 18
+            f: 18,
+            sugar: 4,
+            sodium: 950
         });
     }
 
@@ -1665,12 +1734,14 @@ function simulateDemoVoiceTextAnalysis(text) {
     else if (lower.includes('เย็น')) suggestedMeal = 'dinner';
     else if (lower.includes('ว่าง') || lower.includes('เล่น')) suggestedMeal = 'snack';
 
-    let totalCal = 0, totalP = 0, totalC = 0, totalF = 0;
+    let totalCal = 0, totalP = 0, totalC = 0, totalF = 0, totalSugar = 0, totalSodium = 0;
     items.forEach(it => {
         totalCal += it.cal;
         totalP += it.p;
         totalC += it.c;
         totalF += it.f;
+        totalSugar += Number(it.sugar) || 0;
+        totalSodium += Number(it.sodium) || 0;
     });
 
     const summaryTitle = items.map(it => it.foodName).join(' + ');
@@ -1682,6 +1753,8 @@ function simulateDemoVoiceTextAnalysis(text) {
         totalP,
         totalC,
         totalF,
+        totalSugar: Math.round(totalSugar * 10) / 10,
+        totalSodium: Math.round(totalSodium),
         items,
         healthyTip: tip
     };
@@ -1933,7 +2006,7 @@ async function analyzeAiVoiceText(forceRefresh = false) {
 
 คำแนะนำการวิเคราะห์:
 1. หากผู้ใช้ระบุอาหารหลายอย่างในประโยค (เช่น "ข้าวมันไก่พิเศษไม่หนัง 1 จาน กับ โค้กซีโร่ 1 กระป๋อง" หรือ "ไข่ต้ม 2 ฟอง ขนมปังโฮลวีท 1 แผ่น") ให้แยกรายการอาหารออกมาในอาเรย์ "items" แต่ละรายการอย่างชัดเจน
-2. คำนวณปริมาณแคลอรีรวม (kcal), โปรตีน (g), คาร์บ (g), ไขมัน (g) ทั้งแบบแยกรายเมนู และผลรวมทั้งหมด (totalCal, totalP, totalC, totalF)
+2. คำนวณปริมาณแคลอรีรวม (kcal), โปรตีน (g), คาร์บ (g), ไขมัน (g), น้ำตาลโดยประมาณ (sugar, g) และโซเดียมโดยประมาณ (sodium, mg) ทั้งแบบแยกรายเมนู และผลรวมทั้งหมด (totalCal, totalP, totalC, totalF, totalSugar, totalSodium)
 3. วิเคราะห์ช่วงเวลาของมื้ออาหาร (suggestedMeal: "breakfast" | "lunch" | "dinner" | "snack") โดยดูจากคำพูดของผู้ใช้ (เช่น มีคำว่า "เที่ยง", "เช้า", "เย็น", "กินเล่น") หรืออิงจากเวลาปัจจุบัน
 4. ตอบกลับเป็น JSON เท่านั้น โครงสร้างตามนี้:
 {
@@ -1943,6 +2016,8 @@ async function analyzeAiVoiceText(forceRefresh = false) {
   "totalP": ตัวเลขโปรตีนรวม,
   "totalC": ตัวเลขคาร์โบไฮเดรตรวม,
   "totalF": ตัวเลขไขมันรวม,
+  "totalSugar": ตัวเลขประมาณการน้ำตาลรวม (กรัม ทศนิยมได้),
+  "totalSodium": ตัวเลขประมาณการโซเดียมรวม (มิลลิกรัม),
   "items": [
     {
       "foodName": "ชื่อรายการอาหาร",
@@ -1950,7 +2025,9 @@ async function analyzeAiVoiceText(forceRefresh = false) {
       "cal": ตัวเลขแคลอรี,
       "p": ตัวเลขโปรตีน,
       "c": ตัวเลขคาร์บ,
-      "f": ตัวเลขไขมัน
+      "f": ตัวเลขไขมัน,
+      "sugar": ตัวเลขประมาณการน้ำตาล (กรัม ทศนิยมได้),
+      "sodium": ตัวเลขประมาณการโซเดียม (มิลลิกรัม)
     }
   ],
   "healthyTip": "คำแนะนำโภชนาการที่เป็นประโยชน์สั้นๆ 1 ประโยค"
@@ -2063,6 +2140,8 @@ function renderAiVoiceResultView(resultData, isDemo = false, isCache = false) {
             if (it._baseP === undefined) it._baseP = Math.round(Number(it.p) || 0);
             if (it._baseC === undefined) it._baseC = Math.round(Number(it.c) || 0);
             if (it._baseF === undefined) it._baseF = Math.round(Number(it.f) || 0);
+            if (it._baseSugar === undefined) it._baseSugar = Math.max(0, Math.round((Number(it.sugar) || 0) * 10) / 10);
+            if (it._baseSodium === undefined) it._baseSodium = Math.max(0, Math.round(Number(it.sodium) || 0));
             if (!it._portion) it._portion = 1;
         });
     }
@@ -2106,6 +2185,9 @@ function renderAiVoiceItemsList() {
     const totalPEl = document.getElementById('aiVoiceTotalP');
     const totalCEl = document.getElementById('aiVoiceTotalC');
     const totalFEl = document.getElementById('aiVoiceTotalF');
+    const totalSugarEl = document.getElementById('aiVoiceTotalSugar');
+    const totalSodiumEl = document.getElementById('aiVoiceTotalSodium');
+    const microSummaryRow = document.getElementById('aiVoiceMicroSummaryRow');
     const saveBtnText = document.getElementById('btnSaveAiVoiceMealText');
 
     if (!_currentAiVoiceResult || !_currentAiVoiceResult.items) return;
@@ -2115,23 +2197,34 @@ function renderAiVoiceItemsList() {
     if (saveBtnText) saveBtnText.textContent = `บันทึก ${items.length} รายการลงมื้ออาหาร`;
 
     // Recalculate totals
-    let totalCal = 0, totalP = 0, totalC = 0, totalF = 0;
+    let totalCal = 0, totalP = 0, totalC = 0, totalF = 0, totalSugar = 0, totalSodium = 0;
     items.forEach(it => {
         totalCal += Math.round(Number(it.cal) || 0);
         totalP += Math.round(Number(it.p) || 0);
         totalC += Math.round(Number(it.c) || 0);
         totalF += Math.round(Number(it.f) || 0);
+        totalSugar += Number(it.sugar) || 0;
+        totalSodium += Number(it.sodium) || 0;
     });
+    totalSugar = Math.round(totalSugar * 10) / 10;
+    totalSodium = Math.round(totalSodium);
 
     _currentAiVoiceResult.totalCal = totalCal;
     _currentAiVoiceResult.totalP = totalP;
     _currentAiVoiceResult.totalC = totalC;
     _currentAiVoiceResult.totalF = totalF;
+    _currentAiVoiceResult.totalSugar = totalSugar;
+    _currentAiVoiceResult.totalSodium = totalSodium;
 
     if (totalCalEl) totalCalEl.textContent = totalCal.toLocaleString();
     if (totalPEl) totalPEl.textContent = totalP;
     if (totalCEl) totalCEl.textContent = totalC;
     if (totalFEl) totalFEl.textContent = totalF;
+    if (totalSugarEl) totalSugarEl.textContent = totalSugar;
+    if (totalSodiumEl) totalSodiumEl.textContent = totalSodium.toLocaleString();
+    if (microSummaryRow) {
+        microSummaryRow.classList.remove('hidden');
+    }
 
     if (!itemsContainer) return;
     if (items.length === 0) {
@@ -2144,6 +2237,8 @@ function renderAiVoiceItemsList() {
         const p = Math.round(Number(it.p) || 0);
         const c = Math.round(Number(it.c) || 0);
         const f = Math.round(Number(it.f) || 0);
+        const sugar = Math.max(0, Math.round((Number(it.sugar) || 0) * 10) / 10);
+        const sodium = Math.max(0, Math.round(Number(it.sodium) || 0));
         const safeName = escapeAiHtml(it.foodName || 'เมนูอาหาร');
         const safeServing = escapeAiHtml(it.servingSize || '1 ที่');
         const portion = Number(it._portion) || 1;
@@ -2170,6 +2265,12 @@ function renderAiVoiceItemsList() {
                         <span class="text-amber-500 font-semibold text-[10px]">C:${c}g</span>
                         <span class="text-sky-500 font-semibold text-[10px]">F:${f}g</span>
                     </div>
+                    ${(sugar > 0 || sodium > 0) ? `
+                    <div class="text-[10px] text-slate-400 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                        ${sugar > 0 ? `<span class="text-purple-600 dark:text-purple-400 font-medium tabular-nums">น้ำตาล ${sugar}g</span>` : ''}
+                        ${(sugar > 0 && sodium > 0) ? '<span class="opacity-50">•</span>' : ''}
+                        ${sodium > 0 ? `<span class="text-cyan-600 dark:text-cyan-400 font-medium tabular-nums">โซเดียม ${sodium.toLocaleString()}mg</span>` : ''}
+                    </div>` : ''}
                     <div class="flex items-center gap-1 mt-1.5">
                         <span class="text-[10px] text-slate-400 mr-0.5">สัดส่วน:</span>
                         ${portionButtons}
@@ -2206,6 +2307,8 @@ function setAiVoiceItemPortion(index, mult) {
     item.p = Math.round((Number(item._baseP) || 0) * m);
     item.c = Math.round((Number(item._baseC) || 0) * m);
     item.f = Math.round((Number(item._baseF) || 0) * m);
+    item.sugar = Math.max(0, Math.round((Number(item._baseSugar) || 0) * m * 10) / 10);
+    item.sodium = Math.max(0, Math.round((Number(item._baseSodium) || 0) * m));
     renderAiVoiceItemsList();
 }
 
@@ -2287,6 +2390,10 @@ function saveAiVoiceAnalyzedMeals() {
             const p = Math.round(Number(item.p) || 0);
             const c = Math.round(Number(item.c) || 0);
             const f = Math.round(Number(item.f) || 0);
+            const sugarVal = (item.sugar !== undefined && item.sugar !== null && isFinite(Number(item.sugar))) ? Math.max(0, Math.round(Number(item.sugar) * 10) / 10) : 0;
+            const sodiumVal = (item.sodium !== undefined && item.sodium !== null && isFinite(Number(item.sodium))) ? Math.max(0, Math.round(Number(item.sodium))) : 0;
+            const baseSugarVal = (item._baseSugar !== undefined && isFinite(Number(item._baseSugar))) ? Math.max(0, Math.round(Number(item._baseSugar) * 10) / 10) : sugarVal;
+            const baseSodiumVal = (item._baseSodium !== undefined && isFinite(Number(item._baseSodium))) ? Math.max(0, Math.round(Number(item._baseSodium))) : sodiumVal;
             const uniqueId = 'aiv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7) + '_' + idx;
 
             const newLogItem = {
@@ -2296,11 +2403,15 @@ function saveAiVoiceAnalyzedMeals() {
                 p,
                 c,
                 f,
+                sugar: sugarVal,
+                sodium: sodiumVal,
                 portion: Number(item._portion) || 1,
                 baseCal: Math.round(Number(item._baseCal ?? cal)),
                 baseP: Math.round(Number(item._baseP ?? p)),
                 baseC: Math.round(Number(item._baseC ?? c)),
                 baseF: Math.round(Number(item._baseF ?? f)),
+                baseSugar: baseSugarVal,
+                baseSodium: baseSodiumVal,
                 time: nowTimeStr,
                 meal,
                 servingSize: item.servingSize || '1 ที่',

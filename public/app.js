@@ -1,4 +1,4 @@
-const APP_VERSION = '5.9.40';
+const APP_VERSION = '5.9.41';
 window.APP_VERSION = APP_VERSION;
         const STORAGE_KEY = 'fitmacro_pro_v4_state';
 
@@ -324,7 +324,7 @@ window.APP_VERSION = APP_VERSION;
                                 const baseC = m.baseC !== undefined ? m.baseC : Math.round((m.c / portion) * 10) / 10;
                                 const baseF = m.baseF !== undefined ? m.baseF : Math.round((m.f / portion) * 10) / 10;
                                 const meal = m.meal || inferMealFromTime(m.time);
-                                return {
+                                const migrated = {
                                     ...m,
                                     id,
                                     meal,
@@ -338,6 +338,21 @@ window.APP_VERSION = APP_VERSION;
                                     c: Math.round(baseC * portion * 10) / 10,
                                     f: Math.round(baseF * portion * 10) / 10
                                 };
+                                if (m.sugar !== undefined && m.sugar !== null && isFinite(Number(m.sugar))) {
+                                    const baseSugar = m.baseSugar !== undefined && isFinite(Number(m.baseSugar))
+                                        ? Math.round(Number(m.baseSugar) * 10) / 10
+                                        : Math.round(((Number(m.sugar) || 0) / portion) * 10) / 10;
+                                    migrated.baseSugar = baseSugar;
+                                    migrated.sugar = Math.round(baseSugar * portion * 10) / 10;
+                                }
+                                if (m.sodium !== undefined && m.sodium !== null && isFinite(Number(m.sodium))) {
+                                    const baseSodium = m.baseSodium !== undefined && isFinite(Number(m.baseSodium))
+                                        ? Math.round(Number(m.baseSodium))
+                                        : Math.round((Number(m.sodium) || 0) / portion);
+                                    migrated.baseSodium = baseSodium;
+                                    migrated.sodium = Math.round(baseSodium * portion);
+                                }
+                                return migrated;
                             });
                         });
                         if (hadGhostDuplicates) {
@@ -1534,6 +1549,12 @@ window.APP_VERSION = APP_VERSION;
                         _isCentralAdminFood: true,
                         _centralId: item.id
                     };
+                    if (item.sugar !== undefined && item.sugar !== null && isFinite(Number(item.sugar))) {
+                        formatted.sugar = Math.max(0, Math.round(Number(item.sugar) * 10) / 10);
+                    }
+                    if (item.sodium !== undefined && item.sodium !== null && isFinite(Number(item.sodium))) {
+                        formatted.sodium = Math.max(0, Math.round(Number(item.sodium)));
+                    }
                     if (existsIdx >= 0) {
                         catObj.foods[existsIdx] = formatted;
                     } else {
@@ -1733,6 +1754,8 @@ window.APP_VERSION = APP_VERSION;
                                         carbs: Math.round(Number(food.c) || 0),
                                         fat: Math.round(Number(food.f) || 0),
                                         calories: Math.round(Number(food.cal) || 0),
+                                        sugar: (food.sugar !== undefined && food.sugar !== null && isFinite(Number(food.sugar))) ? Number(food.sugar) : undefined,
+                                        sodium: (food.sodium !== undefined && food.sodium !== null && isFinite(Number(food.sodium))) ? Number(food.sodium) : undefined,
                                         servingSize: food.servingSize || '1 ที่',
                                         catName: '⚡ คลังจำ AI',
                                         isAiCache: true
@@ -1759,6 +1782,8 @@ window.APP_VERSION = APP_VERSION;
                                     carbs: Math.round(Number(pDish.c) || 0),
                                     fat: Math.round(Number(pDish.f) || 0),
                                     calories: Math.round(Number(pDish.cal) || 0),
+                                    sugar: (pDish.sugar !== undefined && pDish.sugar !== null && isFinite(Number(pDish.sugar))) ? Number(pDish.sugar) : undefined,
+                                    sodium: (pDish.sodium !== undefined && pDish.sodium !== null && isFinite(Number(pDish.sodium))) ? Number(pDish.sodium) : undefined,
                                     servingSize: pDish.servingSize || '1 ที่',
                                     catName: '📸 สแกนล่าสุด',
                                     isAiCache: true
@@ -1814,6 +1839,11 @@ window.APP_VERSION = APP_VERSION;
                 const itemC = Number(item.carbs) || 0;
                 const itemF = Number(item.fat) || 0;
                 const itemCal = Number(cal) || 0;
+                const itemSugar = (item.sugar !== undefined && item.sugar !== null && isFinite(Number(item.sugar))) ? Math.max(0, Math.round(Number(item.sugar) * 10) / 10) : null;
+                const itemSodium = (item.sodium !== undefined && item.sodium !== null && isFinite(Number(item.sodium))) ? Math.max(0, Math.round(Number(item.sodium))) : null;
+                const microArg = (itemSugar !== null || itemSodium !== null)
+                    ? `{sugar:${itemSugar !== null ? itemSugar : 0},sodium:${itemSodium !== null ? itemSodium : 0}}`
+                    : 'null';
 
                 const cardClass = count > 0
                     ? `bg-emerald-500/15 dark:bg-emerald-500/20 border-2 border-emerald-500 shadow-sm ${isJustAdded ? 'ring-2 ring-emerald-400' : ''}`
@@ -1841,7 +1871,7 @@ window.APP_VERSION = APP_VERSION;
 
                 // Quick Meal Picker Button (+มื้อ)
                 const mealPickerBtn = `
-                    <button type="button" onclick="openFoodMealPicker('${safeName}', ${itemP}, ${itemC}, ${itemF}, ${itemCal}, event)"
+                    <button type="button" onclick="openFoodMealPicker('${safeName}', ${itemP}, ${itemC}, ${itemF}, ${itemCal}, event, ${microArg})"
                         class="p-1.5 px-2 rounded-xl bg-slate-100 dark:bg-slate-700/80 hover:bg-emerald-500 hover:text-white dark:hover:bg-emerald-500 text-slate-600 dark:text-slate-300 transition text-xs font-bold flex items-center gap-1 border border-slate-200/80 dark:border-slate-600 shadow-xs active:scale-95 shrink-0"
                         title="เลือกว่าจะหยอดเมนูนี้ลงมื้อไหน (เช้า/เที่ยง/เย็น/ของว่าง)">
                         <span>🍱</span>
@@ -1850,7 +1880,7 @@ window.APP_VERSION = APP_VERSION;
                 `;
 
                 return `
-                    <div onclick="addFoodItem('${safeName}', ${itemP}, ${itemC}, ${itemF}, ${itemCal})"
+                    <div onclick="addFoodItem('${safeName}', ${itemP}, ${itemC}, ${itemF}, ${itemCal}, undefined, undefined, ${microArg})"
                         class="cursor-pointer text-left p-3 rounded-2xl transition flex items-center justify-between gap-2.5 group ${cardClass}">
                         <div class="min-w-0 flex items-center gap-2 flex-1">
                             ${starBtn}
@@ -2095,6 +2125,12 @@ window.APP_VERSION = APP_VERSION;
                                             <span class="text-amber-500 dark:text-amber-400 font-semibold">C:${m.c}g</span>
                                             <span class="text-rose-500 dark:text-rose-400 font-semibold">F:${m.f}g</span>
                                         </div>
+                                        ${((Number(m.sugar) || 0) > 0 || (Number(m.sodium) || 0) > 0) ? `
+                                        <div class="text-[10px] text-slate-400 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                            ${(Number(m.sugar) || 0) > 0 ? `<span class="text-purple-600 dark:text-purple-400 font-medium tabular-nums">น้ำตาล ${Math.round(Number(m.sugar) * 10) / 10}g</span>` : ''}
+                                            ${((Number(m.sugar) || 0) > 0 && (Number(m.sodium) || 0) > 0) ? '<span class="opacity-50">•</span>' : ''}
+                                            ${(Number(m.sodium) || 0) > 0 ? `<span class="text-cyan-600 dark:text-cyan-400 font-medium tabular-nums">โซเดียม ${Math.round(Number(m.sodium)).toLocaleString()}mg</span>` : ''}
+                                        </div>` : ''}
                                     </div>
                                     <div class="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-1.5 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-700/50">
                                         <!-- Quick Portion Adjusters -->
@@ -2222,7 +2258,7 @@ window.APP_VERSION = APP_VERSION;
             showToast(`📅 กลับสู่วันปัจจุบัน (${mealName}) เรียบร้อย`);
         }
 
-        function addFoodItem(name, p, c, f, explicitCal, targetMeal, targetPortion) {
+        function addFoodItem(name, p, c, f, explicitCal, targetMeal, targetPortion, extraMicro) {
             // Rapid-tap timestamp debounce (immune to iOS Safari timer throttling)
             const now = Date.now();
             if (window._lastAddFoodTime && (now - window._lastAddFoodTime < 280)) return;
@@ -2247,7 +2283,7 @@ window.APP_VERSION = APP_VERSION;
             const finalF = Math.round(baseF * portion * 10) / 10;
 
             const time = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
-            state.logsByDate[dStr].push({
+            const logEntry = {
                 id: Date.now().toString() + Math.random().toString(36).slice(2, 6),
                 name,
                 meal,
@@ -2258,7 +2294,20 @@ window.APP_VERSION = APP_VERSION;
                 c: finalC,
                 f: finalF,
                 time
-            });
+            };
+            if (extraMicro && typeof extraMicro === 'object') {
+                if (extraMicro.sugar !== undefined && extraMicro.sugar !== null && isFinite(Number(extraMicro.sugar))) {
+                    const baseSugar = Math.max(0, Math.round(Number(extraMicro.sugar) * 10) / 10);
+                    logEntry.baseSugar = baseSugar;
+                    logEntry.sugar = Math.round(baseSugar * portion * 10) / 10;
+                }
+                if (extraMicro.sodium !== undefined && extraMicro.sodium !== null && isFinite(Number(extraMicro.sodium))) {
+                    const baseSodium = Math.max(0, Math.round(Number(extraMicro.sodium)));
+                    logEntry.baseSodium = baseSodium;
+                    logEntry.sodium = Math.round(baseSodium * portion);
+                }
+            }
+            state.logsByDate[dStr].push(logEntry);
             state.lastAddedFoodName = name;
             saveState();
             playSound('pop');
@@ -2279,9 +2328,9 @@ window.APP_VERSION = APP_VERSION;
         window._pendingFoodPickerItem = null;
         window._pendingFoodPickerPortion = 1;
 
-        function openFoodMealPicker(name, p, c, f, explicitCal, event) {
+        function openFoodMealPicker(name, p, c, f, explicitCal, event, extraMicro) {
             if (event) event.stopPropagation();
-            window._pendingFoodPickerItem = { name, p, c, f, explicitCal };
+            window._pendingFoodPickerItem = { name, p, c, f, explicitCal, extraMicro: extraMicro || null };
             window._pendingFoodPickerPortion = Number(state.selectedPortion) || 1;
 
             const titleEl = document.getElementById('foodPickerTitle');
@@ -2325,10 +2374,10 @@ window.APP_VERSION = APP_VERSION;
 
         function submitFoodMealPicker(targetMeal) {
             if (!window._pendingFoodPickerItem) return;
-            const { name, p, c, f, explicitCal } = window._pendingFoodPickerItem;
+            const { name, p, c, f, explicitCal, extraMicro } = window._pendingFoodPickerItem;
             const portion = window._pendingFoodPickerPortion || 1;
             closeFoodMealPickerModal();
-            addFoodItem(name, p, c, f, explicitCal, targetMeal, portion);
+            addFoodItem(name, p, c, f, explicitCal, targetMeal, portion, extraMicro);
         }
 
         function closeFoodMealPickerModal() {
@@ -2377,6 +2426,20 @@ window.APP_VERSION = APP_VERSION;
             item.p = Math.round(baseP * newPortion * 10) / 10;
             item.c = Math.round(baseC * newPortion * 10) / 10;
             item.f = Math.round(baseF * newPortion * 10) / 10;
+            if (item.baseSugar !== undefined || item.sugar !== undefined) {
+                const baseSugar = item.baseSugar !== undefined && isFinite(Number(item.baseSugar))
+                    ? Number(item.baseSugar)
+                    : Math.round(((Number(item.sugar) || 0) / curPortion) * 10) / 10;
+                item.baseSugar = Math.max(0, Math.round(baseSugar * 10) / 10);
+                item.sugar = Math.round(item.baseSugar * newPortion * 10) / 10;
+            }
+            if (item.baseSodium !== undefined || item.sodium !== undefined) {
+                const baseSodium = item.baseSodium !== undefined && isFinite(Number(item.baseSodium))
+                    ? Number(item.baseSodium)
+                    : Math.round((Number(item.sodium) || 0) / curPortion);
+                item.baseSodium = Math.max(0, Math.round(baseSodium));
+                item.sodium = Math.round(item.baseSodium * newPortion);
+            }
 
             saveState();
             renderAll();
@@ -2401,19 +2464,33 @@ window.APP_VERSION = APP_VERSION;
             const p = parseFloat(document.getElementById('inFoodP').value) || 0;
             const c = parseFloat(document.getElementById('inFoodC').value) || 0;
             const f = parseFloat(document.getElementById('inFoodF').value) || 0;
+            const sugarInputEl = document.getElementById('inFoodSugar');
+            const sodiumInputEl = document.getElementById('inFoodSodium');
+            const rawSugar = sugarInputEl ? sugarInputEl.value.trim() : '';
+            const rawSodium = sodiumInputEl ? sodiumInputEl.value.trim() : '';
+            const sugarVal = rawSugar !== '' && isFinite(parseFloat(rawSugar)) && parseFloat(rawSugar) >= 0 ? Math.round(parseFloat(rawSugar) * 10) / 10 : undefined;
+            const sodiumVal = rawSodium !== '' && isFinite(parseFloat(rawSodium)) && parseFloat(rawSodium) >= 0 ? Math.round(parseFloat(rawSodium)) : undefined;
             if (!name) return alert('กรุณาใส่ชื่อเมนูอาหารครับ');
 
             const finalCal = !isNaN(calInput) && calInput > 0 ? Math.round(calInput) : Math.round(p * 4 + c * 4 + f * 9);
+            const extraMicro = (sugarVal !== undefined || sodiumVal !== undefined)
+                ? { ...(sugarVal !== undefined ? { sugar: sugarVal } : {}), ...(sodiumVal !== undefined ? { sodium: sodiumVal } : {}) }
+                : undefined;
 
             if (saveAsPreset) {
-                state.customPresets.push({ name, servingSize: 'กำหนดเอง', calories: finalCal, protein: p, carbs: c, fat: f });
+                const preset = { name, servingSize: 'กำหนดเอง', calories: finalCal, protein: p, carbs: c, fat: f };
+                if (sugarVal !== undefined) preset.sugar = sugarVal;
+                if (sodiumVal !== undefined) preset.sodium = sodiumVal;
+                state.customPresets.push(preset);
             }
-            addFoodItem(name, p, c, f, finalCal);
+            addFoodItem(name, p, c, f, finalCal, undefined, undefined, extraMicro);
             document.getElementById('inFoodName').value = '';
             document.getElementById('inFoodCal').value = '';
             document.getElementById('inFoodP').value = '';
             document.getElementById('inFoodC').value = '';
             document.getElementById('inFoodF').value = '';
+            if (sugarInputEl) sugarInputEl.value = '';
+            if (sodiumInputEl) sodiumInputEl.value = '';
         }
 
         function removeFoodItem(id) {
@@ -2458,7 +2535,7 @@ window.APP_VERSION = APP_VERSION;
             if (!state.logsByDate[state.selectedDate]) state.logsByDate[state.selectedDate] = [];
             yMeals.forEach(m => {
                 const portion = m.portion || 1;
-                state.logsByDate[state.selectedDate].push({
+                const copiedItem = {
                     ...m,
                     meal: m.meal || inferMealFromTime(m.time),
                     portion: portion,
@@ -2467,7 +2544,18 @@ window.APP_VERSION = APP_VERSION;
                     baseC: m.baseC !== undefined ? m.baseC : Math.round((m.c / portion) * 10) / 10,
                     baseF: m.baseF !== undefined ? m.baseF : Math.round((m.f / portion) * 10) / 10,
                     id: Date.now().toString() + Math.random().toString(36).slice(2, 6)
-                });
+                };
+                if (m.baseSugar !== undefined || m.sugar !== undefined) {
+                    const bs = m.baseSugar !== undefined && isFinite(Number(m.baseSugar)) ? Number(m.baseSugar) : ((Number(m.sugar) || 0) / portion);
+                    copiedItem.baseSugar = Math.round(bs * 10) / 10;
+                    copiedItem.sugar = Math.round(copiedItem.baseSugar * portion * 10) / 10;
+                }
+                if (m.baseSodium !== undefined || m.sodium !== undefined) {
+                    const bso = m.baseSodium !== undefined && isFinite(Number(m.baseSodium)) ? Number(m.baseSodium) : ((Number(m.sodium) || 0) / portion);
+                    copiedItem.baseSodium = Math.round(bso);
+                    copiedItem.sodium = Math.round(copiedItem.baseSodium * portion);
+                }
+                state.logsByDate[state.selectedDate].push(copiedItem);
             });
             saveState();
             renderAll();

@@ -362,11 +362,13 @@
     }
 
     // ==========================================
-    // STEP 3C: WHO SUGAR & SODIUM GUARDRAIL
+    // STEP 3C: WHO SUGAR & SODIUM GUARDRAIL (ALWAYS VISIBLE)
     // ==========================================
     function renderHealthGuardrail(dStr) {
         const row = document.getElementById('nfHealthGuardrailRow');
         if (!row) return;
+
+        row.classList.remove('hidden');
 
         const logs = window.state?.logsByDate?.[dStr] || [];
         let totalSugar = 0;
@@ -376,32 +378,70 @@
             totalSodium += Number(m?.sodium) || 0;
         });
 
-        if (totalSugar <= 0 && totalSodium <= 0) {
-            row.classList.add('hidden');
-            return;
-        }
-
-        row.classList.remove('hidden');
-
         const sugarEl = document.getElementById('nfGuardrailSugar');
         const sodiumEl = document.getElementById('nfGuardrailSodium');
+        const sugarBar = document.getElementById('barSugar');
+        const sodiumBar = document.getElementById('barSodium');
+        const tipEl = document.getElementById('nfGuardrailTip');
 
-        const tierColor = (val, limit) => {
+        const SUGAR_LIMIT = 24;
+        const SODIUM_LIMIT = 2000;
+        const cleanSugar = Math.round(totalSugar * 10) / 10;
+        const cleanSodium = Math.round(totalSodium);
+
+        const tierTextColor = (val, limit) => {
             const r = val / limit;
             if (r > 1) return 'text-rose-600 dark:text-rose-400';
             if (r > 0.75) return 'text-amber-600 dark:text-amber-400';
             return 'text-emerald-600 dark:text-emerald-400';
         };
+        const tierBarColor = (val, limit) => {
+            const r = val / limit;
+            if (r > 1) return 'bg-rose-500';
+            if (r > 0.75) return 'bg-amber-500';
+            return 'bg-emerald-500';
+        };
 
         if (sugarEl) {
-            const cleanSugar = Math.round(totalSugar * 10) / 10;
-            sugarEl.textContent = `${cleanSugar} / 24g`;
-            sugarEl.className = `font-bold tabular-nums ${tierColor(cleanSugar, 24)}`;
+            sugarEl.textContent = `${cleanSugar} / ${SUGAR_LIMIT}g`;
+            sugarEl.className = `font-bold tabular-nums truncate ${tierTextColor(cleanSugar, SUGAR_LIMIT)}`;
         }
         if (sodiumEl) {
-            const cleanSodium = Math.round(totalSodium);
             sodiumEl.textContent = `${cleanSodium.toLocaleString()} / 2,000mg`;
-            sodiumEl.className = `font-bold tabular-nums ${tierColor(cleanSodium, 2000)}`;
+            sodiumEl.className = `font-bold tabular-nums truncate ${tierTextColor(cleanSodium, SODIUM_LIMIT)}`;
+        }
+        if (sugarBar) {
+            const pct = Math.min(100, Math.round((cleanSugar / SUGAR_LIMIT) * 100));
+            sugarBar.style.width = `${pct}%`;
+            sugarBar.className = `h-full ${tierBarColor(cleanSugar, SUGAR_LIMIT)} progress-bar-smooth`;
+        }
+        if (sodiumBar) {
+            const pct = Math.min(100, Math.round((cleanSodium / SODIUM_LIMIT) * 100));
+            sodiumBar.style.width = `${pct}%`;
+            sodiumBar.className = `h-full ${tierBarColor(cleanSodium, SODIUM_LIMIT)} progress-bar-smooth`;
+        }
+        if (tipEl) {
+            const overSugar = cleanSugar > SUGAR_LIMIT;
+            const overSodium = cleanSodium > SODIUM_LIMIT;
+            const nearSugar = cleanSugar > SUGAR_LIMIT * 0.75;
+            const nearSodium = cleanSodium > SODIUM_LIMIT * 0.75;
+
+            if (overSugar && overSodium) {
+                tipEl.textContent = '⚠️ น้ำตาลและโซเดียมเกินเกณฑ์ WHO วันนี้ แนะนำลดเครื่องดื่มหวาน/ปรุงรสและดื่มน้ำเปล่าเพิ่มนะครับ';
+                tipEl.className = 'text-[10px] text-rose-600 dark:text-rose-400 font-medium leading-snug';
+            } else if (overSugar) {
+                tipEl.textContent = '⚠️ น้ำตาลเกินเกณฑ์ 24g ต่อวันแล้ว แนะนำงดของหวานและเลือกเครื่องดื่มไม่หวานในมื้อถัดไปครับ';
+                tipEl.className = 'text-[10px] text-rose-600 dark:text-rose-400 font-medium leading-snug';
+            } else if (overSodium) {
+                tipEl.textContent = '⚠️ โซเดียมเกินเกณฑ์ 2,000mg ต่อวันแล้ว แนะนำดื่มน้ำเปล่าเพิ่มและหลีกเลี่ยงซดน้ำซุปหรือน้ำจิ้มนะครับ';
+                tipEl.className = 'text-[10px] text-rose-600 dark:text-rose-400 font-medium leading-snug';
+            } else if (nearSugar || nearSodium) {
+                tipEl.textContent = '⚡ ใกล้ถึงเกณฑ์แนะนำต่อวันแล้ว ระวังของหวานและเครื่องปรุงรสในมื้อถัดไปนะครับ';
+                tipEl.className = 'text-[10px] text-amber-600 dark:text-amber-400 font-medium leading-snug';
+            } else {
+                tipEl.textContent = 'เกณฑ์แนะนำต่อวัน: น้ำตาล ≤ 24g (6 ช้อนชา) • โซเดียม ≤ 2,000mg (ค่าประมาณ)';
+                tipEl.className = 'text-[10px] text-slate-400 leading-snug';
+            }
         }
     }
 
