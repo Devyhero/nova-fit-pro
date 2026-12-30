@@ -3733,6 +3733,157 @@ server.listen(PORT, async () => {
             throw new Error('Test 61: Full WHO Sugar & Sodium Tracking failed: ' + JSON.stringify(sugarSodiumTest));
         }
 
+        // Test 62: v5.9.42 Cloud Sync Data-Loss Prevention, Undefined Sanitizer & Merge Integrity
+        console.log('--- Test 62: v5.9.42 Cloud Sync Hardening & Data-Loss Prevention ---');
+        const firebaseSyncSrc = fs.readFileSync(path.join(PUBLIC_DIR, 'firebase-sync.js'), 'utf8');
+        const saveProfileCount = (firebaseSyncSrc.match(/window\.saveProfileConfiguredToCloud\s*=/g) || []).length;
+        const tourFnMatch = firebaseSyncSrc.match(/window\.saveTourSeenToCloud\s*=\s*async[\s\S]*?\n\};/);
+        const profileFnMatch = firebaseSyncSrc.match(/window\.saveProfileConfiguredToCloud\s*=\s*async[\s\S]*?\n\};/);
+        const staticSyncGuards = {
+            singleSaveProfileDef: saveProfileCount === 1,
+            tourSetsLastUpdatedBy: !!(tourFnMatch && tourFnMatch[0].includes('lastUpdatedBy: mySessionId') && tourFnMatch[0].includes('lastUpdatedByDevice: myDeviceId')),
+            profileSetsLastUpdatedBy: !!(profileFnMatch && profileFnMatch[0].includes('lastUpdatedBy: mySessionId') && profileFnMatch[0].includes('lastUpdatedByDevice: myDeviceId')),
+            hasIgnoreUndefinedProps: firebaseSyncSrc.includes('ignoreUndefinedProperties: true'),
+            hasSanitizeFn: firebaseSyncSrc.includes('function sanitizeForFirestore(') && firebaseSyncSrc.includes('state: sanitizeForFirestore('),
+            hasStateRevisionGuard: firebaseSyncSrc.includes('stateUpdatedAt:') && firebaseSyncSrc.includes('stateUpdatedBy:') && firebaseSyncSrc.includes('lastAppliedStateSignature'),
+            hasPostMergeFlush: firebaseSyncSrc.includes('mergeResult.localHadExtraData') && firebaseSyncSrc.includes('window.triggerCloudSync(false, true)')
+        };
+
+        const syncHardeningTest = await evalJs(`(() => {
+            const origStateSnapshot = JSON.parse(JSON.stringify(state));
+            const origRecents = localStorage.getItem('novafit_recent_photos');
+            const origAlerts = window.alert;
+            window.alert = () => {};
+
+            try {
+                const today = getTodayStr();
+                const inSugar = document.getElementById('aiResSugar');
+                const inSodium = document.getElementById('aiResSodium');
+
+                // 1A. saveAiAnalyzedMeal with empty sugar/sodium inputs & undefined source -> ZERO undefined keys
+                state.logsByDate[today] = [];
+                renderAiAnalysisResult({ foodName: 'ทดสอบรูปไม่มีไมโคร', cal: 310, p: 21, c: 32, f: 11, servingSize: '1 จาน' }, true);
+                if (inSugar) inSugar.value = '';
+                if (inSodium) inSodium.value = '';
+                saveAiAnalyzedMeal();
+                const itemNoMicro = state.logsByDate[today][state.logsByDate[today].length - 1];
+                const noUndefinedKeys1 = !!itemNoMicro && Object.values(itemNoMicro).every(v => v !== undefined);
+                const omittedMicroKeys = !!itemNoMicro && !('sugar' in itemNoMicro) && !('sodium' in itemNoMicro) && !('baseSugar' in itemNoMicro) && !('baseSodium' in itemNoMicro);
+
+                // 1B. saveAiAnalyzedMeal with finite numeric inputs -> saves finite sugar/sodium
+                renderAiAnalysisResult({ foodName: 'ทดสอบรูปมีไมโคร', cal: 400, p: 25, c: 40, f: 12, servingSize: '1 จาน' }, true);
+                if (inSugar) inSugar.value = '6.5';
+                if (inSodium) inSodium.value = '420';
+                saveAiAnalyzedMeal();
+                const itemWithMicro = state.logsByDate[today][state.logsByDate[today].length - 1];
+                const savedFiniteMicro = !!itemWithMicro &&
+                    itemWithMicro.sugar === 6.5 && itemWithMicro.baseSugar === 6.5 &&
+                    itemWithMicro.sodium === 420 && itemWithMicro.baseSodium === 420 &&
+                    Object.values(itemWithMicro).every(v => v !== undefined);
+
+                // 2. sanitizeForFirestore check (when module is loaded)
+                let sanitizeOk = true;
+                if (typeof window.sanitizeForFirestore === 'function') {
+                    const cleaned = window.sanitizeForFirestore({
+                        a: 1,
+                        b: undefined,
+                        c: NaN,
+                        d: Infinity,
+                        fn: () => {},
+                        nested: { x: 'ok', y: undefined, arr: [1, undefined, NaN, { z: undefined, ok: true }] }
+                    });
+                    sanitizeOk = cleaned.a === 1 && !('b' in cleaned) && cleaned.c === 0 && cleaned.d === 0 &&
+                        !('fn' in cleaned) && cleaned.nested.x === 'ok' && !('y' in cleaned.nested) &&
+                        cleaned.nested.arr.length === 3 && cleaned.nested.arr[0] === 1 && cleaned.nested.arr[1] === 0 &&
+                        cleaned.nested.arr[2].ok === true && !('z' in cleaned.nested.arr[2]);
+                }
+
+                // 3. applyCloudState bidirectional non-destructive merge & localHadExtraData flag + no ReferenceError without pet
+                const localOnlyDate = '2026-12-28';
+                state.logsByDate = {
+                    [localOnlyDate]: [{ id: 'local_1', name: 'ข้าวขาหมูทดสอบ', cal: 690, p: 32, c: 65, f: 35, meal: 'lunch', portion: 1, baseCal: 690, baseP: 32, baseC: 65, baseF: 35, time: '12:48' }]
+                };
+                state.checkInByDate = { [localOnlyDate]: { sleep: 'optimal', energy: 'high' } };
+                state.periodByDate = { [localOnlyDate]: { isPeriod: true, flow: 'light' } };
+                state.periodTracker = { cycleLength: 28, periodDuration: 5, lastPeriodStart: '2026-12-02', notificationsEnabled: true };
+                state.customPresets = [{ name: 'สูตรลับทดสอบ', calories: 250, protein: 20, carbs: 25, fat: 8 }];
+                state.streakFreeze = { month: today.slice(0, 7), shieldsRemaining: 2, maxShields: 2, frozenDates: ['2026-12-20'] };
+                delete state.pet;
+
+                const cloudWithoutLocalExtras = {
+                    logsByDate: { '2026-12-27': [{ id: 'cloud_1', name: 'สลัดอกไก่', cal: 300, p: 30, c: 15, f: 10, meal: 'lunch', portion: 1, baseCal: 300, baseP: 30, baseC: 15, baseF: 10, time: '12:00' }] },
+                    checkInByDate: {},
+                    periodByDate: {},
+                    periodTracker: { cycleLength: 28, periodDuration: 5, lastPeriodStart: '', notificationsEnabled: true },
+                    customPresets: [],
+                    streakFreeze: { month: today.slice(0, 7), shieldsRemaining: 1, maxShields: 2, frozenDates: ['2026-12-21'] },
+                    profile: origStateSnapshot.profile
+                };
+
+                const res1 = window.applyCloudState(cloudWithoutLocalExtras, true);
+                const preservedExtras = !!(
+                    res1 && res1.localHadExtraData === true &&
+                    Array.isArray(state.logsByDate[localOnlyDate]) && state.logsByDate[localOnlyDate].length === 1 &&
+                    Array.isArray(state.logsByDate['2026-12-27']) && state.logsByDate['2026-12-27'].length === 1 &&
+                    state.checkInByDate[localOnlyDate]?.sleep === 'optimal' &&
+                    state.periodByDate[localOnlyDate]?.isPeriod === true &&
+                    state.periodTracker?.lastPeriodStart === '2026-12-02' &&
+                    state.customPresets.some(p => p.name === 'สูตรลับทดสอบ') &&
+                    state.streakFreeze.frozenDates.includes('2026-12-20') &&
+                    state.streakFreeze.frozenDates.includes('2026-12-21')
+                );
+
+                // Calling again with exact matching cloud state should report localHadExtraData === false
+                const matchingCloud = JSON.parse(JSON.stringify(state));
+                const res2 = window.applyCloudState(matchingCloud, true);
+                const noExtraWhenMatched = !!(res2 && res2.localHadExtraData === false);
+
+                // 4. submitQuickAddMeal creates standardized item with id, time, base* and zero undefined values
+                state.logsByDate[today] = [];
+                document.getElementById('inQuickName').value = 'ควิกแอดทดสอบ';
+                document.getElementById('inQuickCal').value = '250';
+                document.getElementById('inQuickP').value = '20';
+                document.getElementById('inQuickC').value = '25';
+                document.getElementById('inQuickF').value = '8';
+                submitQuickAddMeal();
+                const qaItem = state.logsByDate[today][state.logsByDate[today].length - 1];
+                const quickAddOk = !!qaItem && !!qaItem.id && !!qaItem.time &&
+                    qaItem.baseCal === 250 && qaItem.baseP === 20 && qaItem.baseC === 25 && qaItem.baseF === 8 &&
+                    Object.values(qaItem).every(v => v !== undefined);
+
+                return {
+                    noUndefinedKeys1,
+                    omittedMicroKeys,
+                    savedFiniteMicro,
+                    sanitizeOk,
+                    hasSanitizeLoaded: typeof window.sanitizeForFirestore === 'function',
+                    preservedExtras,
+                    noExtraWhenMatched,
+                    quickAddOk
+                };
+            } finally {
+                window.alert = origAlerts;
+                if (origRecents === null) localStorage.removeItem('novafit_recent_photos');
+                else localStorage.setItem('novafit_recent_photos', origRecents);
+                Object.keys(state).forEach(k => delete state[k]);
+                Object.assign(state, origStateSnapshot);
+                window.state = state;
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                renderAll();
+            }
+        })()`);
+        console.log('Cloud sync hardening verified:', { staticSyncGuards, syncHardeningTest });
+        if (!Object.values(staticSyncGuards).every(Boolean) ||
+            !syncHardeningTest.noUndefinedKeys1 ||
+            !syncHardeningTest.omittedMicroKeys ||
+            !syncHardeningTest.savedFiniteMicro ||
+            !syncHardeningTest.sanitizeOk ||
+            !syncHardeningTest.preservedExtras ||
+            !syncHardeningTest.noExtraWhenMatched ||
+            !syncHardeningTest.quickAddOk) {
+            throw new Error('Test 62: Cloud Sync Hardening & Data-Loss Prevention failed: ' + JSON.stringify({ staticSyncGuards, syncHardeningTest }));
+        }
+
         ws.close();
         console.log('========================================');
         console.log('🎉 ALL BROWSER CDP INTEGRATION TESTS PASSED 100%!');

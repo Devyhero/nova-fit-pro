@@ -225,14 +225,20 @@
 
         const mealKey = appState.activeMeal || "breakfast";
         const quickItem = {
+            id: 'qa_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
             name,
             cal: Math.round(cal),
             p: Math.round(p * 10) / 10,
             c: Math.round(c * 10) / 10,
             f: Math.round(f * 10) / 10,
+            baseCal: Math.round(cal),
+            baseP: Math.round(p * 10) / 10,
+            baseC: Math.round(c * 10) / 10,
+            baseF: Math.round(f * 10) / 10,
             portion: 1,
             meal: mealKey,
             servingSize: "1 ที่",
+            time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
             timestamp: Date.now()
         };
 

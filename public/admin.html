@@ -750,12 +750,26 @@
                             <p class="text-xs text-slate-400">บันทึกประวัติการพัฒนาสถาปัตยกรรมระบบ, ฟังก์ชันแอดมิน, ความปลอดภัย และโครงสร้างฐานข้อมูล</p>
                         </div>
                         <span class="px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-mono text-xs font-bold">
-                            Current Version: v5.9.41
+                            Current Version: v5.9.42
                         </span>
                     </div>
 
                     <!-- Changelog Entries List -->
                     <div class="space-y-3.5 text-xs">
+                        <!-- Release: v5.9.42 -->
+                        <div class="p-4 rounded-2xl bg-gradient-to-r from-rose-500/10 via-amber-500/5 to-emerald-500/10 border border-rose-500/30 space-y-2">
+                            <div class="flex items-center justify-between flex-wrap gap-2">
+                                <span class="font-bold text-rose-600 dark:text-rose-400 text-sm">🛡️ v5.9.42 (Critical Fix — Firestore Undefined Sync Failure, Metadata Echo Overwrite &amp; Recovery)</span>
+                                <span class="text-slate-400 font-mono text-[11px]">30 ธ.ค. 2026</span>
+                            </div>
+                            <ul class="list-disc list-inside text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed">
+                                <li><b>🚫 Root Cause 1 — <code>undefined</code> Properties in Meal Logs (<code>public/ai-snap.js</code>):</b> แก้ไข <code>saveAiAnalyzedMeal()</code> และ <code>saveToRecentPhotos()</code> ไม่ให้ใส่คีย์ <code>sugar: undefined</code> / <code>sodium: undefined</code> ลงใน <code>state.logsByDate</code> และ recent photos (ซึ่งเคยทำให้ Firestore SDK โยน <code>Unsupported field value: undefined</code> และบล็อกการซิงค์ทั้งวันรวมถึงเมนูที่กรอกเอง)</li>
+                                <li><b>☁️ Root Cause 2 — Hardened Firestore Init &amp; Deep Sanitizer (<code>public/firebase-sync.js</code>):</b> เปลี่ยนมาใช้ <code>initializeFirestore(app, { ignoreUndefinedProperties: true })</code> (with <code>getFirestore</code> fallback) และเพิ่ม <code>sanitizeForFirestore()</code> (กรอง <code>undefined</code>, <code>NaN</code>, <code>Infinity</code>, functions ลึกทุกชั้น) ก่อน <code>setDoc</code> ทุกจุด</li>
+                                <li><b>🔄 Root Cause 3 — Metadata Echo Overwrite &amp; State Revision Guard (<code>public/firebase-sync.js</code>):</b> เพิ่ม <code>stateUpdatedAt</code>/<code>stateUpdatedBy</code>/<code>stateUpdatedByDevice</code> แยกจากการอัปเดต metadata, ลบ duplicate <code>saveProfileConfiguredToCloud()</code>, เติม <code>lastUpdatedBy: mySessionId</code> + <code>lastUpdatedByDevice: myDeviceId</code> ใน <code>saveTourSeenToCloud()</code>/<code>saveProfileConfiguredToCloud()</code>/<code>syncProfileDataToCloud()</code>, ป้องกัน <code>onSnapshot</code> ทับข้อมูลเครื่องเมื่อ <code>hasPendingCloudSync || cloudSyncTimer</code> (เปลี่ยนเป็น non-destructive merge + flush) และบังคับ flush ทันทีหลัง <code>isFirstSnapshot</code> merge ถ้า <code>localHadExtraData === true</code> พร้อม auto-retry (3 ครั้ง)</li>
+                                <li><b>🧩 Resilient <code>saveState()</code> &amp; Full Non-Destructive <code>applyCloudState()</code> (<code>public/app.js</code>, <code>public/quick-add.js</code>):</b> แยก <code>localStorage.setItem</code> catch พร้อม cache pruning on <code>QuotaExceededError</code> ไม่ให้บล็อก <code>triggerCloudSync()</code>; แก้ latent <code>ReferenceError: todayStr</code> ใน pet merge, เพิ่มการ merge <code>checkInByDate</code>, <code>periodByDate</code>, <code>periodTracker</code>, <code>customPresets</code>, <code>streakFreeze.frozenDates</code> พร้อมคืนค่า <code>{ localHadExtraData }</code> และเติม <code>id</code>/<code>time</code>/<code>base*</code> ใน <code>submitQuickAddMeal()</code></li>
+                                <li><b>🩺 Data Recovery &amp; Regression Guard:</b> สำรองและกู้คืนข้อมูล AI scan ที่ตกหล่นใน Firestore พร้อมคืนโล่น้ำแข็งและ streak ให้ <code>gade.chutamas@gmail.com</code> และกู้รายการที่หายให้ <code>kodchafii09@gmail.com</code> รวมถึงเพิ่ม CDP Regression Test 62 ใน <code>scripts/test-browser-cdp.js</code></li>
+                            </ul>
+                        </div>
                         <!-- Release: v5.9.41 -->
                         <div class="p-4 rounded-2xl bg-gradient-to-r from-purple-500/10 via-cyan-500/5 to-emerald-500/10 border border-purple-500/30 space-y-2">
                             <div class="flex items-center justify-between flex-wrap gap-2">
@@ -2418,7 +2432,7 @@
     <div id="toastContainer" class="fixed bottom-6 left-1/2 -translate-x-1/2 sm:left-auto sm:right-5 sm:translate-x-0 z-[100001] flex flex-col items-center sm:items-end gap-2 pointer-events-none max-w-[92vw] w-auto"></div>
 
     <!-- Admin Logic Script -->
-    <script type="module" src="admin.js?v=5.9.41"></script>
+    <script type="module" src="admin.js?v=5.9.42"></script>
 
 </body>
 

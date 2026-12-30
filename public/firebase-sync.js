@@ -11,6 +11,7 @@ import {
     onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js";
 import {
+    initializeFirestore,
     getFirestore,
     doc,
     getDoc,
@@ -37,8 +38,41 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+let db;
+try {
+    db = initializeFirestore(app, { ignoreUndefinedProperties: true });
+} catch (e) {
+    db = getFirestore(app);
+}
 const googleProvider = new GoogleAuthProvider();
+
+function sanitizeForFirestore(value) {
+    if (value === null) return null;
+    if (value === undefined) return undefined;
+    const t = typeof value;
+    if (t === 'number') return Number.isFinite(value) ? value : 0;
+    if (t === 'string' || t === 'boolean') return value;
+    if (t === 'function' || t === 'symbol') return undefined;
+    if (Array.isArray(value)) {
+        const arr = [];
+        for (let i = 0; i < value.length; i++) {
+            const cleaned = sanitizeForFirestore(value[i]);
+            if (cleaned !== undefined) arr.push(cleaned);
+        }
+        return arr;
+    }
+    if (t === 'object') {
+        const out = {};
+        for (const [k, v] of Object.entries(value)) {
+            if (v === undefined || typeof v === 'function' || typeof v === 'symbol') continue;
+            const cleaned = sanitizeForFirestore(v);
+            if (cleaned !== undefined) out[k] = cleaned;
+        }
+        return out;
+    }
+    return value;
+}
+window.sanitizeForFirestore = sanitizeForFirestore;
 
 // Persistent device ID to distinguish between visits on THIS device vs actual remote updates
 let myDeviceId = localStorage.getItem('fitmacro_device_id');
@@ -64,6 +98,20 @@ let unsubscribeSnapshot = null;
 let isFirstSnapshot = true;
 let hasPendingCloudSync = false;
 let isCloudSyncLocked = true; // Lock writes until initial cloud download/merge completes
+let lastAppliedStateSignature = null;
+let syncRetryTimer = null;
+let syncRetryCount = 0;
+const MAX_SYNC_RETRIES = 3;
+
+function getCloudStateSignature(docData) {
+    if (!docData || typeof docData !== 'object') return '';
+    if (docData.stateUpdatedAt) return String(docData.stateUpdatedAt);
+    try {
+        return JSON.stringify(docData.state || {});
+    } catch (e) {
+        return String(docData.updatedAt || '');
+    }
+}
 
 // Offline status handling
 window.addEventListener('offline', () => {
@@ -372,6 +420,7 @@ function updateAuthUI(user) {
 function setupRealtimeCloudListener(user) {
     isFirstSnapshot = true;
     isCloudSyncLocked = true;
+    lastAppliedStateSignature = null;
     const userDocRef = doc(db, 'users', user.uid);
 
     unsubscribeSnapshot = onSnapshot(userDocRef, (snap) => {
@@ -379,19 +428,29 @@ function setupRealtimeCloudListener(user) {
             // First time login for this Google account! (No existing cloud doc)
             isFirstSnapshot = false;
             isCloudSyncLocked = false;
+            const nowIso = new Date().toISOString();
             setDoc(userDocRef, {
                 email: user.email,
                 displayName: user.displayName,
                 photoURL: user.photoURL,
-                createdAt: new Date().toISOString(),
-                updatedAt: new Date().toISOString(),
+                createdAt: nowIso,
+                updatedAt: nowIso,
                 lastUpdatedBy: mySessionId,
                 lastUpdatedByDevice: myDeviceId,
+                stateUpdatedAt: nowIso,
+                stateUpdatedBy: mySessionId,
+                stateUpdatedByDevice: myDeviceId,
                 deviceCategory: deviceCategory,
                 platform: platformName,
                 profileConfigured: !!window.state?.profileConfigured,
-                state: window.state
-            }).catch(err => console.warn('Init firestore doc failed:', err));
+                state: sanitizeForFirestore(window.state)
+            }).then(() => {
+                lastAppliedStateSignature = nowIso;
+                hasPendingCloudSync = false;
+            }).catch(err => {
+                hasPendingCloudSync = true;
+                console.warn('Init firestore doc failed:', err);
+            });
 
             const promptKey = 'novafit_profile_prompted_' + user.uid;
             if (!localStorage.getItem(promptKey)) {
@@ -411,6 +470,7 @@ function setupRealtimeCloudListener(user) {
         const cloudData = snap.data();
         if (!cloudData) {
             isCloudSyncLocked = false;
+            if (hasPendingCloudSync) window.triggerCloudSync(false, true);
             return;
         }
 
@@ -423,14 +483,19 @@ function setupRealtimeCloudListener(user) {
         }
 
         // If this update was saved by THIS exact active session, ignore to prevent redraw loops
-        if (cloudData.lastUpdatedBy === mySessionId) {
-            isCloudSyncLocked = false;
+        if (cloudData.lastUpdatedBy === mySessionId || cloudData.stateUpdatedBy === mySessionId) {
+            if (isFirstSnapshot) {
+                isFirstSnapshot = false;
+                lastAppliedStateSignature = getCloudStateSignature(cloudData);
+                isCloudSyncLocked = false;
+            }
             return;
         }
 
         // On first snapshot upon entering the app / logging in:
         if (isFirstSnapshot) {
             isFirstSnapshot = false;
+            lastAppliedStateSignature = getCloudStateSignature(cloudData);
 
             const promptKey = 'novafit_profile_prompted_' + user.uid;
             const tourKey = 'novafit_tour_seen_' + user.uid;
@@ -460,15 +525,22 @@ function setupRealtimeCloudListener(user) {
 
             // CRITICAL FIX: ALWAYS apply and merge cloud data into local state!
             // Never skip based on myDeviceId, because a computer that opens without login has empty state.
+            let mergeResult = null;
             if (cloudData.state && window.applyCloudState) {
                 if (cloudData.pet && (!cloudData.state.pet || !cloudData.state.pet.selectedPetId)) {
                     cloudData.state.pet = { ...(cloudData.state.pet || {}), ...cloudData.pet };
                 }
-                window.applyCloudState(cloudData.state, true);
+                mergeResult = window.applyCloudState(cloudData.state, true);
             }
 
             // Unlock uploads only AFTER cloud state has been applied and merged into local state
             isCloudSyncLocked = false;
+
+            // CRITICAL: Flush any recovered/unsynced local data to Cloud immediately
+            if ((mergeResult && mergeResult.localHadExtraData) || hasPendingCloudSync) {
+                hasPendingCloudSync = true;
+                window.triggerCloudSync(false, true);
+            }
 
             const badge = document.getElementById('cloudStatusBadge');
             if (badge) {
@@ -479,10 +551,23 @@ function setupRealtimeCloudListener(user) {
             return;
         }
 
+        // Ignore metadata-only updates (e.g. tourSeen, profileConfigured, customDisplayName) where state did not change
+        const incomingSig = getCloudStateSignature(cloudData);
+        if (incomingSig && incomingSig === lastAppliedStateSignature) {
+            return;
+        }
+        lastAppliedStateSignature = incomingSig;
+
         // Live real-time update arriving from another active device while running
         if (cloudData.state && window.applyCloudState) {
             if (cloudData.pet && (!cloudData.state.pet || !cloudData.state.pet.selectedPetId)) {
                 cloudData.state.pet = { ...(cloudData.state.pet || {}), ...cloudData.pet };
+            }
+            if (hasPendingCloudSync || cloudSyncTimer) {
+                // Local has unsynced edits: NEVER overwrite destructively! Merge and push.
+                window.applyCloudState(cloudData.state, true);
+                window.triggerCloudSync(false, true);
+                return;
             }
             window.applyCloudState(cloudData.state, false);
             const badge = document.getElementById('cloudStatusBadge');
@@ -584,7 +669,7 @@ async function syncGuestSession(force = false) {
                 updatedAt: new Date().toISOString(),
                 lastActive: new Date().toISOString(),
                 clientVersion: (typeof APP_VERSION !== 'undefined' ? APP_VERSION : '5.9.6'),
-                state: currentState,
+                state: sanitizeForFirestore(currentState),
                 stats: {
                     mealsCountToday: mealsToday.length,
                     calToday: calToday,
@@ -617,7 +702,8 @@ window.syncProfileDataToCloud = async function () {
                 displayName: customName || currentUser.displayName,
                 photoURL: customAvatar || currentUser.photoURL,
                 updatedAt: new Date().toISOString(),
-                lastUpdatedBy: mySessionId
+                lastUpdatedBy: mySessionId,
+                lastUpdatedByDevice: myDeviceId
             }, { merge: true });
         } else {
             syncGuestSession(true);
@@ -658,11 +744,16 @@ window.triggerCloudSync = function (showSuccessToast = false, forceImmediate = f
         syncGuestSession();
         return;
     }
+    hasPendingCloudSync = true;
     if (isCloudSyncLocked) {
         console.warn('triggerCloudSync paused: Waiting for initial cloud snapshot to merge.');
         return;
     }
     clearTimeout(cloudSyncTimer);
+    if (syncRetryTimer) {
+        clearTimeout(syncRetryTimer);
+        syncRetryTimer = null;
+    }
 
     const performSync = async () => {
         if (!currentUser || isCloudSyncLocked) return;
@@ -684,19 +775,25 @@ window.triggerCloudSync = function (showSuccessToast = false, forceImmediate = f
                 badge.textContent = '☁️ กำลังซิงค์...';
             }
             const userDocRef = doc(db, 'users', currentUser.uid);
+            const nowIso = new Date().toISOString();
             await setDoc(userDocRef, {
                 email: currentUser.email,
                 displayName: currentUser.displayName,
                 photoURL: currentUser.photoURL,
-                updatedAt: new Date().toISOString(),
+                updatedAt: nowIso,
                 lastUpdatedBy: mySessionId,
                 lastUpdatedByDevice: myDeviceId,
+                stateUpdatedAt: nowIso,
+                stateUpdatedBy: mySessionId,
+                stateUpdatedByDevice: myDeviceId,
                 deviceCategory: deviceCategory,
                 platform: platformName,
                 profileConfigured: !!window.state?.profileConfigured,
-                state: window.state
+                state: sanitizeForFirestore(window.state)
             }, { merge: true });
             hasPendingCloudSync = false;
+            syncRetryCount = 0;
+            lastAppliedStateSignature = nowIso;
             if (badge) {
                 badge.textContent = '☁️ ซิงค์แล้ว (' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ')';
             }
@@ -704,10 +801,17 @@ window.triggerCloudSync = function (showSuccessToast = false, forceImmediate = f
                 window.showToast('☁️ ซิงค์ข้อมูลล่าสุดขึ้น Cloud เรียบร้อย!');
             }
         } catch (err) {
-            console.warn('Auto cloud sync failed:', err);
+            console.error('Auto cloud sync failed:', err);
             hasPendingCloudSync = true;
             if (badge) {
                 badge.textContent = !navigator.onLine ? '📶 ออฟไลน์ (บันทึกในเครื่องแล้ว)' : '⚠️ รอซิงค์ใหม่';
+            }
+            if (navigator.onLine && syncRetryCount < MAX_SYNC_RETRIES) {
+                syncRetryCount++;
+                syncRetryTimer = setTimeout(() => {
+                    syncRetryTimer = null;
+                    window.triggerCloudSync(false, true);
+                }, 4000 * syncRetryCount);
             }
         }
     };
@@ -716,19 +820,6 @@ window.triggerCloudSync = function (showSuccessToast = false, forceImmediate = f
         performSync();
     } else {
         cloudSyncTimer = setTimeout(performSync, 250);
-    }
-};
-
-window.saveProfileConfiguredToCloud = async function () {
-    if (!currentUser) return;
-    try {
-        const userDocRef = doc(db, 'users', currentUser.uid);
-        await setDoc(userDocRef, {
-            profileConfigured: true,
-            updatedAt: new Date().toISOString()
-        }, { merge: true });
-    } catch (e) {
-        console.warn('saveProfileConfiguredToCloud failed:', e);
     }
 };
 
@@ -783,16 +874,24 @@ window.manualCloudSync = async function (silent = false) {
         if (dropdown) dropdown.classList.add('hidden');
         if (!silent && window.showToast) window.showToast('🔄 กำลังซิงค์ข้อมูลกับ Cloud Firestore...');
         const userDocRef = doc(db, 'users', currentUser.uid);
+        const nowIso = new Date().toISOString();
         await setDoc(userDocRef, {
             email: currentUser.email,
             displayName: currentUser.displayName,
             photoURL: currentUser.photoURL,
-            updatedAt: new Date().toISOString(),
+            updatedAt: nowIso,
             lastUpdatedBy: mySessionId,
             lastUpdatedByDevice: myDeviceId,
-            state: window.state
+            stateUpdatedAt: nowIso,
+            stateUpdatedBy: mySessionId,
+            stateUpdatedByDevice: myDeviceId,
+            deviceCategory: deviceCategory,
+            platform: platformName,
+            state: sanitizeForFirestore(window.state)
         }, { merge: true });
         hasPendingCloudSync = false;
+        syncRetryCount = 0;
+        lastAppliedStateSignature = nowIso;
         const badge = document.getElementById('cloudStatusBadge');
         if (badge) {
             badge.classList.remove('hidden');
@@ -816,20 +915,35 @@ window.toggleUserDropdown = function () {
 
 // Immediately flush pending sync if user switches apps on mobile
 function flushPendingSync() {
-    if (currentUser && cloudSyncTimer && navigator.onLine) {
+    if (currentUser && !isCloudSyncLocked && (cloudSyncTimer || hasPendingCloudSync) && navigator.onLine) {
         clearTimeout(cloudSyncTimer);
         cloudSyncTimer = null;
+        if (syncRetryTimer) {
+            clearTimeout(syncRetryTimer);
+            syncRetryTimer = null;
+        }
         const userDocRef = doc(db, 'users', currentUser.uid);
+        const nowIso = new Date().toISOString();
+        lastAppliedStateSignature = nowIso;
         setDoc(userDocRef, {
             email: currentUser.email,
             displayName: currentUser.displayName,
             photoURL: currentUser.photoURL,
-            updatedAt: new Date().toISOString(),
+            updatedAt: nowIso,
             lastUpdatedBy: mySessionId,
             lastUpdatedByDevice: myDeviceId,
+            stateUpdatedAt: nowIso,
+            stateUpdatedBy: mySessionId,
+            stateUpdatedByDevice: myDeviceId,
+            deviceCategory: deviceCategory,
+            platform: platformName,
             profileConfigured: !!window.state?.profileConfigured,
-            state: window.state
-        }, { merge: true }).catch(() => { });
+            state: sanitizeForFirestore(window.state)
+        }, { merge: true }).then(() => {
+            hasPendingCloudSync = false;
+        }).catch(() => {
+            hasPendingCloudSync = true;
+        });
     }
 }
 window.addEventListener('pagehide', flushPendingSync);
@@ -840,7 +954,9 @@ window.saveProfileConfiguredToCloud = async function () {
         const userDocRef = doc(db, 'users', currentUser.uid);
         await setDoc(userDocRef, {
             profileConfigured: true,
-            updatedAt: new Date().toISOString()
+            updatedAt: new Date().toISOString(),
+            lastUpdatedBy: mySessionId,
+            lastUpdatedByDevice: myDeviceId
         }, { merge: true });
         console.log('✅ Saved profileConfigured: true to Firestore for user:', currentUser.uid);
     } catch (err) {
@@ -854,7 +970,9 @@ window.saveTourSeenToCloud = async function () {
         const userDocRef = doc(db, 'users', currentUser.uid);
         await setDoc(userDocRef, {
             tourSeen: true,
-            updatedAt: new Date().toISOString()
+            updatedAt: new Date().toISOString(),
+            lastUpdatedBy: mySessionId,
+            lastUpdatedByDevice: myDeviceId
         }, { merge: true });
         console.log('✅ Saved tourSeen: true to Firestore for user:', currentUser.uid);
     } catch (err) {
@@ -868,13 +986,17 @@ document.addEventListener('visibilitychange', () => {
         flushPendingSync();
     } else if (currentUser) {
         if (hasPendingCloudSync && navigator.onLine) {
-            window.triggerCloudSync(true);
+            window.triggerCloudSync(false, true);
         } else if (navigator.onLine) {
             const userDocRef = doc(db, 'users', currentUser.uid);
             getDoc(userDocRef).then(snap => {
+                if (hasPendingCloudSync || cloudSyncTimer) return;
                 if (snap.exists()) {
                     const data = snap.data();
-                    if (data && data.state && data.lastUpdatedByDevice !== myDeviceId) {
+                    if (data && data.state && data.lastUpdatedByDevice !== myDeviceId && data.stateUpdatedBy !== mySessionId) {
+                        const sig = getCloudStateSignature(data);
+                        if (sig && sig === lastAppliedStateSignature) return;
+                        lastAppliedStateSignature = sig;
                         if (window.applyCloudState) {
                             window.applyCloudState(data.state, false);
                         }
@@ -1159,7 +1281,7 @@ window.saveAiFoodCacheToCloud = async function(docId, data) {
     try {
         const docRef = doc(db, 'ai_food_cache', docId);
         await setDoc(docRef, {
-            ...data,
+            ...sanitizeForFirestore(data),
             hitCount: 1,
             createdAt: new Date().toISOString(),
             lastAccessedAt: new Date().toISOString(),

@@ -819,8 +819,6 @@ function saveAiAnalyzedMeal() {
         p,
         c,
         f,
-        sugar: sugarVal,
-        sodium: sodiumVal,
         portion: portionMult,
         baseCal: _currentAiBaseAnalyzedData?.cal || cal,
         baseP: _currentAiBaseAnalyzedData?.p || p,
@@ -832,12 +830,14 @@ function saveAiAnalyzedMeal() {
         timestamp: Date.now(),
         source: isLabel ? 'ai_nutrition_label' : 'ai_snap'
     };
-    if (sugarVal !== undefined) {
+    if (sugarVal !== undefined && isFinite(sugarVal)) {
+        newLogItem.sugar = sugarVal;
         newLogItem.baseSugar = (_currentAiBaseAnalyzedData?.sugar !== undefined && isFinite(Number(_currentAiBaseAnalyzedData.sugar)))
             ? Math.max(0, Math.round((Number(_currentAiBaseAnalyzedData.sugar) || 0) * 10) / 10)
             : Math.round((sugarVal / portionMult) * 10) / 10;
     }
-    if (sodiumVal !== undefined) {
+    if (sodiumVal !== undefined && isFinite(sodiumVal)) {
+        newLogItem.sodium = sodiumVal;
         newLogItem.baseSodium = (_currentAiBaseAnalyzedData?.sodium !== undefined && isFinite(Number(_currentAiBaseAnalyzedData.sodium)))
             ? Math.max(0, Math.round(Number(_currentAiBaseAnalyzedData.sodium) || 0))
             : Math.round(sodiumVal / portionMult);
@@ -850,18 +850,19 @@ function saveAiAnalyzedMeal() {
     recordAiScanAuditLog({ foodName: name, cal, p, c, f, servingSize: newLogItem.servingSize });
 
     const rawThumb = _currentAiImageBase64 ? `data:${_currentAiImageMime};base64,${_currentAiImageBase64}` : '';
-    saveToRecentPhotos({
+    const recentPayload = {
         foodName: name,
         cal,
         p,
         c,
         f,
-        sugar: sugarVal,
-        sodium: sodiumVal,
         servingSize: newLogItem.servingSize,
         ingredients: _currentAiAnalyzedData?.ingredients || [],
         healthyTip: _currentAiAnalyzedData?.healthyTip || ''
-    }, rawThumb);
+    };
+    if (sugarVal !== undefined && isFinite(sugarVal)) recentPayload.sugar = sugarVal;
+    if (sodiumVal !== undefined && isFinite(sodiumVal)) recentPayload.sodium = sodiumVal;
+    saveToRecentPhotos(recentPayload, rawThumb);
 
     closeAiSnapModal();
     if (window.showToast) {
@@ -1151,14 +1152,18 @@ function saveToRecentPhotos(dishData, rawDataUrl) {
             p: Math.round(Number(dishData.p) || 0),
             c: Math.round(Number(dishData.c) || 0),
             f: Math.round(Number(dishData.f) || 0),
-            sugar: (dishData.sugar !== undefined && dishData.sugar !== null && isFinite(Number(dishData.sugar))) ? Math.max(0, Math.round(Number(dishData.sugar) * 10) / 10) : undefined,
-            sodium: (dishData.sodium !== undefined && dishData.sodium !== null && isFinite(Number(dishData.sodium))) ? Math.max(0, Math.round(Number(dishData.sodium))) : undefined,
             servingSize: dishData.servingSize || '1 ที่',
             ingredients: Array.isArray(dishData.ingredients) ? dishData.ingredients : [],
             healthyTip: dishData.healthyTip || '',
             thumb: '',
             savedAt: Date.now()
         };
+        if (dishData.sugar !== undefined && dishData.sugar !== null && isFinite(Number(dishData.sugar))) {
+            newEntry.sugar = Math.max(0, Math.round(Number(dishData.sugar) * 10) / 10);
+        }
+        if (dishData.sodium !== undefined && dishData.sodium !== null && isFinite(Number(dishData.sodium))) {
+            newEntry.sodium = Math.max(0, Math.round(Number(dishData.sodium)));
+        }
 
         if (rawDataUrl && rawDataUrl.startsWith('data:image')) {
             try {

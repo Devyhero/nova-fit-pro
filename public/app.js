@@ -1,4 +1,4 @@
-const APP_VERSION = '5.9.41';
+const APP_VERSION = '5.9.42';
 window.APP_VERSION = APP_VERSION;
         const STORAGE_KEY = 'fitmacro_pro_v4_state';
 
@@ -425,20 +425,31 @@ window.APP_VERSION = APP_VERSION;
         }
 
         function saveState() {
+            if (window.verifyAndSanitizeStreak) window.verifyAndSanitizeStreak();
+            window.state = state;
             try {
-                if (window.verifyAndSanitizeStreak) window.verifyAndSanitizeStreak();
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
                 const badge = document.getElementById('saveBadge');
                 if (badge) badge.textContent = '✓ บันทึกแล้ว (' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ')';
-                window.state = state;
-                if (window.renderPrestigeFrames) {
-                    window.renderPrestigeFrames();
-                }
-                if (window.triggerCloudSync) {
-                    window.triggerCloudSync();
-                }
             } catch (e) {
-                console.error('Failed to save state:', e);
+                console.error('Failed to save state to localStorage:', e);
+                // Quota recovery: prune non-critical caches and retry once
+                if (e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014)) {
+                    try {
+                        localStorage.removeItem('novafit_recent_photos');
+                        localStorage.removeItem('novafit_ai_food_cache');
+                        localStorage.removeItem('novafit_cloud_backup_latest');
+                        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                    } catch (retryErr) {
+                        console.error('localStorage retry after cache prune failed:', retryErr);
+                    }
+                }
+            }
+            if (window.renderPrestigeFrames) {
+                window.renderPrestigeFrames();
+            }
+            if (window.triggerCloudSync) {
+                window.triggerCloudSync();
             }
         }
 
@@ -2802,9 +2813,11 @@ window.APP_VERSION = APP_VERSION;
         // Directly updates lexical state and re-renders UI across all components
         // Directly updates lexical state and re-renders UI across all components
         window.applyCloudState = function (cloudState, isInitialOrRestore = true) {
-            if (!cloudState || typeof cloudState !== 'object') return;
+            if (!cloudState || typeof cloudState !== 'object') return { localHadExtraData: false };
+            const todayStr = getTodayStr();
             const currentSelectedDate = state.selectedDate;
             const currentActiveMeal = state.activeMeal;
+            let localHadExtraData = false;
 
             // Smart Non-Destructive Bidirectional Merge:
             // 1. Logs:
@@ -2821,6 +2834,7 @@ window.APP_VERSION = APP_VERSION;
 
                     if (!mergedLogs[date] || !Array.isArray(mergedLogs[date]) || mergedLogs[date].length === 0) {
                         mergedLogs[date] = [...localList];
+                        localHadExtraData = true;
                     } else {
                         const cloudList = [...mergedLogs[date]];
                         const cloudIds = new Set(cloudList.map(m => m.id).filter(Boolean));
@@ -2839,6 +2853,7 @@ window.APP_VERSION = APP_VERSION;
                             if (!hasId && (!cloudSigCounts[sig] || cloudSigCounts[sig] === 0)) {
                                 cloudList.push(item);
                                 cloudSigCounts[sig] = 1;
+                                localHadExtraData = true;
                             }
                         });
                         mergedLogs[date] = cloudList;
@@ -2870,7 +2885,12 @@ window.APP_VERSION = APP_VERSION;
                 mergedWater = { ...(cloudState.waterByDate || {}) };
                 const localWater = state.waterByDate || {};
                 Object.keys(localWater).forEach(date => {
-                    mergedWater[date] = Math.max(mergedWater[date] || 0, localWater[date] || 0);
+                    const localVal = localWater[date] || 0;
+                    const cloudVal = mergedWater[date] || 0;
+                    if (localVal > cloudVal) {
+                        localHadExtraData = true;
+                        mergedWater[date] = localVal;
+                    }
                 });
             } else {
                 // Live real-time update from another active device: Cloud is authoritative!
@@ -2885,6 +2905,7 @@ window.APP_VERSION = APP_VERSION;
                 Object.keys(localWorkouts).forEach(date => {
                     if (!mergedWorkouts[date] && Array.isArray(localWorkouts[date]) && localWorkouts[date].length > 0) {
                         mergedWorkouts[date] = [...localWorkouts[date]];
+                        localHadExtraData = true;
                     }
                 });
             } else {
@@ -2895,7 +2916,12 @@ window.APP_VERSION = APP_VERSION;
             // 5. Body Weights (weightsByDate):
             let mergedWeights = {};
             if (isInitialOrRestore) {
-                mergedWeights = { ...(state.weightsByDate || {}), ...(cloudState.weightsByDate || {}) };
+                const cloudWeights = cloudState.weightsByDate || {};
+                const localWeights = state.weightsByDate || {};
+                Object.keys(localWeights).forEach(d => {
+                    if (cloudWeights[d] === undefined && localWeights[d] !== undefined) localHadExtraData = true;
+                });
+                mergedWeights = { ...localWeights, ...cloudWeights };
             } else {
                 // Live real-time update: Cloud is authoritative
                 mergedWeights = { ...(cloudState.weightsByDate || {}) };
@@ -2906,12 +2932,31 @@ window.APP_VERSION = APP_VERSION;
             if (isInitialOrRestore) {
                 mergedSupplementsByDate = { ...(state.supplementsByDate || {}) };
                 if (cloudState.supplementsByDate && typeof cloudState.supplementsByDate === 'object') {
-                    Object.keys(cloudState.supplementsByDate).forEach(d => {
-                        mergedSupplementsByDate[d] = {
-                            ...(mergedSupplementsByDate[d] || {}),
-                            ...(cloudState.supplementsByDate[d] || {})
-                        };
+                    Object.keys(mergedSupplementsByDate).forEach(d => {
+                        const localDay = mergedSupplementsByDate[d];
+                        const cloudDay = cloudState.supplementsByDate[d];
+                        if (localDay && typeof localDay === 'object' && !Array.isArray(localDay)) {
+                            Object.keys(localDay).forEach(k => {
+                                if (localDay[k] && !(cloudDay && cloudDay[k])) localHadExtraData = true;
+                            });
+                        } else if (Array.isArray(localDay) && localDay.length > 0 && (!Array.isArray(cloudDay) || cloudDay.length === 0)) {
+                            localHadExtraData = true;
+                        }
                     });
+                    Object.keys(cloudState.supplementsByDate).forEach(d => {
+                        const localDay = mergedSupplementsByDate[d];
+                        const cloudDay = cloudState.supplementsByDate[d];
+                        if (Array.isArray(cloudDay)) {
+                            mergedSupplementsByDate[d] = cloudDay;
+                        } else if (cloudDay && typeof cloudDay === 'object') {
+                            mergedSupplementsByDate[d] = {
+                                ...((localDay && typeof localDay === 'object' && !Array.isArray(localDay)) ? localDay : {}),
+                                ...cloudDay
+                            };
+                        }
+                    });
+                } else if (Object.keys(mergedSupplementsByDate).length > 0) {
+                    localHadExtraData = true;
                 }
             } else {
                 // Live real-time update: Cloud is authoritative
@@ -2921,10 +2966,57 @@ window.APP_VERSION = APP_VERSION;
             // 7. Day Type (Training vs Rest Day):
             let mergedDayType = {};
             if (isInitialOrRestore) {
-                mergedDayType = { ...(state.dayTypeByDate || {}), ...(cloudState.dayTypeByDate || {}) };
+                const cloudDt = cloudState.dayTypeByDate || {};
+                const localDt = state.dayTypeByDate || {};
+                Object.keys(localDt).forEach(d => {
+                    if (cloudDt[d] === undefined && localDt[d] !== undefined) localHadExtraData = true;
+                });
+                mergedDayType = { ...localDt, ...cloudDt };
             } else {
                 mergedDayType = { ...(cloudState.dayTypeByDate || {}) };
             }
+
+            // 7B. Daily Check-in (checkInByDate):
+            let mergedCheckIn = {};
+            if (isInitialOrRestore) {
+                const cloudCi = (cloudState.checkInByDate && typeof cloudState.checkInByDate === 'object') ? cloudState.checkInByDate : {};
+                const localCi = (state.checkInByDate && typeof state.checkInByDate === 'object') ? state.checkInByDate : {};
+                mergedCheckIn = { ...localCi };
+                Object.keys(localCi).forEach(d => {
+                    const localEntry = localCi[d] || {};
+                    const cloudEntry = cloudCi[d];
+                    if (!cloudEntry) {
+                        if (Object.keys(localEntry).length > 0) localHadExtraData = true;
+                    } else {
+                        Object.keys(localEntry).forEach(k => {
+                            if (localEntry[k] !== undefined && cloudEntry[k] === undefined) localHadExtraData = true;
+                        });
+                    }
+                });
+                Object.keys(cloudCi).forEach(d => {
+                    mergedCheckIn[d] = { ...(mergedCheckIn[d] || {}), ...(cloudCi[d] || {}) };
+                });
+            } else {
+                mergedCheckIn = { ...(cloudState.checkInByDate || {}) };
+            }
+
+            // 7C. Period Tracker & Daily Logs (periodByDate, periodTracker):
+            let mergedPeriodByDate = {};
+            if (isInitialOrRestore) {
+                const cloudPb = (cloudState.periodByDate && typeof cloudState.periodByDate === 'object') ? cloudState.periodByDate : {};
+                const localPb = (state.periodByDate && typeof state.periodByDate === 'object') ? state.periodByDate : {};
+                Object.keys(localPb).forEach(d => {
+                    if (cloudPb[d] === undefined && localPb[d] !== undefined) localHadExtraData = true;
+                });
+                mergedPeriodByDate = { ...localPb, ...cloudPb };
+            } else {
+                mergedPeriodByDate = { ...(cloudState.periodByDate || {}) };
+            }
+            const mergedPeriodTracker = (cloudState.periodTracker && cloudState.periodTracker.lastPeriodStart)
+                ? { ...(state.periodTracker || {}), ...cloudState.periodTracker }
+                : (state.periodTracker && state.periodTracker.lastPeriodStart
+                    ? ((isInitialOrRestore && (localHadExtraData = true)), state.periodTracker)
+                    : (cloudState.periodTracker || state.periodTracker));
 
             // 8. Intermittent Fasting:
             const mergedFasting = (cloudState.fasting && typeof cloudState.fasting === 'object')
@@ -2946,7 +3038,7 @@ window.APP_VERSION = APP_VERSION;
             const localSupps = Array.isArray(state.supplementList) ? state.supplementList : [];
             const finalSupps = cloudSupps.length > 0 ? cloudSupps : localSupps;
 
-            // 11. Custom Foods: Union by name
+            // 11. Custom Foods & Custom Presets: Union by name
             const mergedCustomFoods = [
                 ...(Array.isArray(cloudState.customFoods) ? cloudState.customFoods : [])
             ];
@@ -2955,15 +3047,52 @@ window.APP_VERSION = APP_VERSION;
                 if (f && f.name && !cloudCustomNames.has(f.name)) mergedCustomFoods.push(f);
             });
 
+            let mergedCustomPresets = [];
+            if (isInitialOrRestore) {
+                mergedCustomPresets = [
+                    ...(Array.isArray(cloudState.customPresets) ? cloudState.customPresets : [])
+                ];
+                const cloudPresetNames = new Set(mergedCustomPresets.filter(p => p && p.name).map(p => String(p.name).trim().toLowerCase()));
+                (Array.isArray(state.customPresets) ? state.customPresets : []).forEach(p => {
+                    if (!p || !p.name) return;
+                    const norm = String(p.name).trim().toLowerCase();
+                    if (!cloudPresetNames.has(norm)) {
+                        mergedCustomPresets.push(p);
+                        cloudPresetNames.add(norm);
+                        localHadExtraData = true;
+                    }
+                });
+            } else {
+                mergedCustomPresets = Array.isArray(cloudState.customPresets)
+                    ? cloudState.customPresets
+                    : (state.customPresets || []);
+            }
+
             // 12. Favorites & Meal Combos:
             const finalFavorites = Array.isArray(cloudState.favorites) ? cloudState.favorites : (state.favorites || []);
             const finalMealCombos = Array.isArray(cloudState.mealCombos) && cloudState.mealCombos.length > 0 ? cloudState.mealCombos : (state.mealCombos || DEFAULT_MEAL_COMBOS);
 
-            // 13. Streaks:
+            // 13. Streaks & Streak Freeze:
             const finalStreakDays = (cloudState.streakDays !== undefined && cloudState.streakDays !== null)
                 ? Number(cloudState.streakDays)
                 : (state.streakDays || 0);
-            const finalStreakFreeze = cloudState.streakFreeze || state.streakFreeze;
+            let finalStreakFreeze = cloudState.streakFreeze || state.streakFreeze;
+            if (isInitialOrRestore) {
+                const cloudSf = (cloudState.streakFreeze && typeof cloudState.streakFreeze === 'object') ? cloudState.streakFreeze : null;
+                const localSf = (state.streakFreeze && typeof state.streakFreeze === 'object') ? state.streakFreeze : null;
+                const cloudFrozen = Array.isArray(cloudSf?.frozenDates) ? cloudSf.frozenDates : [];
+                const localFrozen = Array.isArray(localSf?.frozenDates) ? localSf.frozenDates : [];
+                const mergedFrozen = Array.from(new Set([...cloudFrozen, ...localFrozen]));
+                const curMonth = todayStr.slice(0, 7);
+                const baseSf = (cloudSf?.month === curMonth)
+                    ? cloudSf
+                    : ((localSf?.month === curMonth) ? localSf : (cloudSf || localSf || { month: curMonth, shieldsRemaining: 2, maxShields: 2, frozenDates: [] }));
+                finalStreakFreeze = {
+                    ...baseSf,
+                    frozenDates: mergedFrozen
+                };
+                if (localFrozen.some(d => !cloudFrozen.includes(d))) localHadExtraData = true;
+            }
 
             // 14. Pet Companion: Seamless Merge of Local and Cloud Pet Data
             let finalPet = state.pet || {
@@ -2996,6 +3125,9 @@ window.APP_VERSION = APP_VERSION;
 
                 const cloudDates = Array.isArray(cloudState.pet.activeDates) ? cloudState.pet.activeDates : [];
                 const localDates = Array.isArray(state.pet?.activeDates) ? state.pet.activeDates : [todayStr];
+                if (isInitialOrRestore && (localDates.some(d => !cloudDates.includes(d)) || (!cloudState.pet.selectedPetId && resolvedPetId))) {
+                    localHadExtraData = true;
+                }
                 const mergedDates = Array.from(new Set([...localDates, ...cloudDates]));
                 const mergedDays = Math.max(mergedDates.length, Number(cloudState.pet.activeDays) || 1, Number(state.pet?.activeDays) || 1);
 
@@ -3014,6 +3146,8 @@ window.APP_VERSION = APP_VERSION;
                     unlockedPets: mergedUnlocked,
                     lastStageNotified: lastNotified
                 };
+            } else if (isInitialOrRestore && state.pet && state.pet.selectedPetId) {
+                localHadExtraData = true;
             }
 
             state = {
@@ -3026,10 +3160,14 @@ window.APP_VERSION = APP_VERSION;
                 weightsByDate: mergedWeights,
                 supplementsByDate: mergedSupplementsByDate,
                 dayTypeByDate: mergedDayType,
+                checkInByDate: mergedCheckIn,
+                periodByDate: mergedPeriodByDate,
+                periodTracker: mergedPeriodTracker,
                 fasting: mergedFasting,
                 weightHistory: mergedWeightHistory,
                 supplementList: finalSupps,
                 customFoods: mergedCustomFoods,
+                customPresets: mergedCustomPresets,
                 favorites: finalFavorites,
                 mealCombos: finalMealCombos,
                 streakDays: finalStreakDays,
@@ -3075,6 +3213,8 @@ window.APP_VERSION = APP_VERSION;
 
             if (typeof renderPetCompanionWidget === 'function') renderPetCompanionWidget();
             else if (typeof window.renderPetCompanionWidget === 'function') window.renderPetCompanionWidget();
+
+            return { localHadExtraData };
         };
 
         // Check for updates and new day rollover initially and periodically
