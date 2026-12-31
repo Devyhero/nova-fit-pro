@@ -73,7 +73,8 @@
         if (!appState.logsByDate[todayStr]) appState.logsByDate[todayStr] = [];
 
         const nowTime = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
-        itemsToCopy.forEach(item => {
+        itemsToCopy.forEach(rawItem => {
+            const item = typeof window.sanitizeMealLogItem === 'function' ? window.sanitizeMealLogItem(rawItem) : rawItem;
             const portion = item.portion || 1;
             const entry = {
                 id: 'meal_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
@@ -129,7 +130,8 @@
             id: 'combo_' + Date.now(),
             name: comboName.trim(),
             meal: mealKey,
-            items: items.map(x => {
+            items: items.map(rawX => {
+                const x = typeof window.sanitizeMealLogItem === 'function' ? window.sanitizeMealLogItem(rawX) : rawX;
                 const entry = {
                     name: x.name,
                     portion: x.portion || 1,
@@ -176,7 +178,8 @@
         if (!appState.logsByDate[todayStr]) appState.logsByDate[todayStr] = [];
 
         const nowTime = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
-        combo.items.forEach(item => {
+        combo.items.forEach(rawItem => {
+            const item = typeof window.sanitizeMealLogItem === 'function' ? window.sanitizeMealLogItem(rawItem) : rawItem;
             const portion = item.portion || 1;
             const entry = {
                 id: 'meal_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),

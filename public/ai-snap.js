@@ -682,11 +682,48 @@ async function analyzeAiPhoto() {
     }
 }
 
+// Keep _currentAiBaseAnalyzedData synchronized when users manually edit AI Snap result fields
+function bindAiResultBaseSyncListeners() {
+    const fieldSpecs = [
+        { id: 'aiResCal', key: 'cal', decimals: 0 },
+        { id: 'aiResP', key: 'p', decimals: 1 },
+        { id: 'aiResC', key: 'c', decimals: 1 },
+        { id: 'aiResF', key: 'f', decimals: 1 },
+        { id: 'aiResSugar', key: 'sugar', decimals: 1 },
+        { id: 'aiResSodium', key: 'sodium', decimals: 0 }
+    ];
+    fieldSpecs.forEach(({ id, key, decimals }) => {
+        const el = document.getElementById(id);
+        if (!el || el.dataset.baseSyncBound === '1') return;
+        el.dataset.baseSyncBound = '1';
+        el.addEventListener('input', () => {
+            if (!_currentAiBaseAnalyzedData) return;
+            const raw = String(el.value || '').trim();
+            if (raw === '') return;
+            const val = parseFloat(raw);
+            if (!isFinite(val) || val < 0) return;
+            const m = (Number(_currentAiPortionMultiplier) > 0 && isFinite(Number(_currentAiPortionMultiplier)))
+                ? Number(_currentAiPortionMultiplier)
+                : 1;
+            const roundVal = (n) => decimals === 1
+                ? Math.round(n * 10) / 10
+                : Math.round(n);
+            const finalVal = roundVal(val);
+            const baseVal = m === 1 ? finalVal : roundVal(val / m);
+            _currentAiBaseAnalyzedData[key] = baseVal;
+            if (_currentAiAnalyzedData) {
+                _currentAiAnalyzedData[key] = finalVal;
+            }
+        });
+    });
+}
+
 // Render Analysis Results into UI Card
 function renderAiAnalysisResult(result, isDemo = false) {
     _currentAiBaseAnalyzedData = JSON.parse(JSON.stringify(result));
     _currentAiAnalyzedData = result;
     _currentAiPortionMultiplier = 1;
+    bindAiResultBaseSyncListeners();
 
     document.getElementById('aiSnapLoadingState')?.classList.add('hidden');
     document.getElementById('aiSnapResultState')?.classList.remove('hidden');
@@ -812,6 +849,11 @@ function saveAiAnalyzedMeal() {
         ? Math.max(0, Math.round(parseFloat(rawSodiumStr)))
         : (_currentAiAnalyzedData?.sodium !== undefined && _currentAiAnalyzedData?.sodium !== null ? Math.max(0, Math.round(Number(_currentAiAnalyzedData.sodium) || 0)) : undefined);
     const uniqueId = (isLabel ? 'label_' : 'ai_') + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+    const safeMult = (Number(portionMult) > 0 && isFinite(Number(portionMult))) ? Number(portionMult) : 1;
+    const baseCal = safeMult === 1 ? cal : Math.round(cal / safeMult);
+    const baseP = safeMult === 1 ? p : Math.round((p / safeMult) * 10) / 10;
+    const baseC = safeMult === 1 ? c : Math.round((c / safeMult) * 10) / 10;
+    const baseF = safeMult === 1 ? f : Math.round((f / safeMult) * 10) / 10;
     const newLogItem = {
         id: uniqueId,
         name,
@@ -819,11 +861,11 @@ function saveAiAnalyzedMeal() {
         p,
         c,
         f,
-        portion: portionMult,
-        baseCal: _currentAiBaseAnalyzedData?.cal || cal,
-        baseP: _currentAiBaseAnalyzedData?.p || p,
-        baseC: _currentAiBaseAnalyzedData?.c || c,
-        baseF: _currentAiBaseAnalyzedData?.f || f,
+        portion: safeMult,
+        baseCal,
+        baseP,
+        baseC,
+        baseF,
         time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
         meal,
         servingSize: _currentAiAnalyzedData?.servingSize || '1 ที่',
@@ -832,15 +874,15 @@ function saveAiAnalyzedMeal() {
     };
     if (sugarVal !== undefined && isFinite(sugarVal)) {
         newLogItem.sugar = sugarVal;
-        newLogItem.baseSugar = (_currentAiBaseAnalyzedData?.sugar !== undefined && isFinite(Number(_currentAiBaseAnalyzedData.sugar)))
-            ? Math.max(0, Math.round((Number(_currentAiBaseAnalyzedData.sugar) || 0) * 10) / 10)
-            : Math.round((sugarVal / portionMult) * 10) / 10;
+        newLogItem.baseSugar = safeMult === 1
+            ? Math.max(0, Math.round(sugarVal * 10) / 10)
+            : Math.max(0, Math.round((sugarVal / safeMult) * 10) / 10);
     }
     if (sodiumVal !== undefined && isFinite(sodiumVal)) {
         newLogItem.sodium = sodiumVal;
-        newLogItem.baseSodium = (_currentAiBaseAnalyzedData?.sodium !== undefined && isFinite(Number(_currentAiBaseAnalyzedData.sodium)))
-            ? Math.max(0, Math.round(Number(_currentAiBaseAnalyzedData.sodium) || 0))
-            : Math.round(sodiumVal / portionMult);
+        newLogItem.baseSodium = safeMult === 1
+            ? Math.max(0, Math.round(sodiumVal))
+            : Math.max(0, Math.round(sodiumVal / safeMult));
     }
 
     window.state.logsByDate[dStr].push(newLogItem);

@@ -48,6 +48,7 @@
     let _currentCompanionConfig = null;
     let _milestoneDismissTimer = null;
     let _confettiAnimationId = null;
+    let _activeMilestoneKey = null;
 
     const CHEERFUL_DAILY_QUOTES = [
         { icon: '🌈', msg: 'สวัสดีวันใหม่นะ! มีเราคอยเชียร์อยู่ข้างๆ เสมอ วันนี้มาสร้างสุขภาพที่ดีไปด้วยกัน! ✨' },
@@ -373,10 +374,21 @@
         _confettiAnimationId = requestAnimationFrame(frame);
     }
 
+    function stopCelebrationConfetti() {
+        cancelAnimationFrame(_confettiAnimationId);
+        _confettiAnimationId = null;
+        const canvas = document.getElementById('celebrationConfettiCanvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+        canvas.classList.add('hidden');
+    }
+
     function showMilestoneBeatCard(config) {
         const banner = document.getElementById('milestoneCelebrationBanner');
         if (!banner) return;
 
+        _activeMilestoneKey = config.milestoneKey || null;
         const iconEl = document.getElementById('milestoneIcon');
         const titleEl = document.getElementById('milestoneTitle');
         const subEl = document.getElementById('milestoneSubtitle');
@@ -399,14 +411,20 @@
         }, config.duration || 8500);
     }
 
-    function dismissMilestoneCelebration() {
+    function dismissMilestoneCelebration(options) {
         clearTimeout(_milestoneDismissTimer);
+        _activeMilestoneKey = null;
+        if (options && options.stopConfetti) {
+            stopCelebrationConfetti();
+        }
         const banner = document.getElementById('milestoneCelebrationBanner');
         if (!banner) return;
         banner.classList.remove('translate-y-0', 'opacity-100');
         banner.classList.add('-translate-y-12', 'opacity-0');
         setTimeout(() => {
-            banner.classList.add('hidden');
+            if (!_activeMilestoneKey) {
+                banner.classList.add('hidden');
+            }
         }, 400);
     }
 
@@ -420,24 +438,46 @@
         const todayLogs = (appState.logsByDate && appState.logsByDate[today]) || [];
         const currentCal = Math.round(todayLogs.reduce((s, x) => s + (Number(x.cal) || 0), 0));
         const currentP = Math.round(todayLogs.reduce((s, x) => s + (Number(x.p) || 0), 0) * 10) / 10;
-        const targetCal = Math.round(targets.totalCal);
+        const targetCal = Math.round(targets.targetCal || targets.totalCal || 0);
         const targetP = Math.round(targets.pGram);
 
         const currentGlasses = (appState.waterByDate && appState.waterByDate[today]) || 0;
         const targetGlasses = targets.waterTargetGlasses || 8;
 
+        const waterMet = targetGlasses > 0 && currentGlasses >= targetGlasses;
+        const proteinMet = targetP > 0 && currentP >= targetP && todayLogs.length > 0;
+        const calRatio = targetCal > 0 ? (currentCal / targetCal) : 0;
+        const calMet = calRatio >= 0.98 && calRatio <= 1.05 && todayLogs.length > 0;
+
+        const conditionMap = { water: waterMet, protein: proteinMet, calorie: calMet };
         const sessionKey = `novafit_celebrated_milestones_${today}`;
         let celebrated = [];
         try {
             celebrated = JSON.parse(sessionStorage.getItem(sessionKey) || '[]');
-        } catch(e) {}
+            if (!Array.isArray(celebrated)) celebrated = [];
+        } catch(e) {
+            celebrated = [];
+        }
+
+        // Reconcile celebrated state when items/water are edited or deleted below target
+        const reconciled = celebrated.filter(k => conditionMap[k] !== false);
+        if (reconciled.length !== celebrated.length) {
+            celebrated = reconciled;
+            try { sessionStorage.setItem(sessionKey, JSON.stringify(celebrated)); } catch(e) {}
+        }
+
+        // Dismiss active milestone banner immediately if its condition is no longer met
+        if (_activeMilestoneKey && conditionMap[_activeMilestoneKey] === false) {
+            dismissMilestoneCelebration({ stopConfetti: true });
+        }
 
         // 1. Water milestone: 100%+
-        if (targetGlasses > 0 && currentGlasses >= targetGlasses && !celebrated.includes('water')) {
+        if (waterMet && !celebrated.includes('water')) {
             celebrated.push('water');
             try { sessionStorage.setItem(sessionKey, JSON.stringify(celebrated)); } catch(e) {}
             triggerCelebrationConfetti();
             showMilestoneBeatCard({
+                milestoneKey: 'water',
                 icon: '🎉',
                 title: 'พิชิตเป้าหมายดื่มน้ำครบ 100%!',
                 subtitle: `ดื่มครบ ${currentGlasses}/${targetGlasses} แก้ว (${currentGlasses * 250} ml) เรียบร้อย`,
@@ -448,11 +488,12 @@
         }
 
         // 2. Protein milestone: 100%+
-        if (targetP > 0 && currentP >= targetP && todayLogs.length > 0 && !celebrated.includes('protein')) {
+        if (proteinMet && !celebrated.includes('protein')) {
             celebrated.push('protein');
             try { sessionStorage.setItem(sessionKey, JSON.stringify(celebrated)); } catch(e) {}
             triggerCelebrationConfetti();
             showMilestoneBeatCard({
+                milestoneKey: 'protein',
                 icon: '💪',
                 title: 'โปรตีนแตะเป้า 100% สำเร็จ!',
                 subtitle: `เติมโปรตีนได้ ${currentP}g / ${targetP}g ครบตามเป้าหมายของร่างกาย`,
@@ -463,12 +504,12 @@
         }
 
         // 3. Calorie Perfect Hit: 98% - 105%
-        const calRatio = targetCal > 0 ? (currentCal / targetCal) : 0;
-        if (calRatio >= 0.98 && calRatio <= 1.05 && todayLogs.length > 0 && !celebrated.includes('calorie')) {
+        if (calMet && !celebrated.includes('calorie')) {
             celebrated.push('calorie');
             try { sessionStorage.setItem(sessionKey, JSON.stringify(celebrated)); } catch(e) {}
             triggerCelebrationConfetti();
             showMilestoneBeatCard({
+                milestoneKey: 'calorie',
                 icon: '🎯',
                 title: 'Perfect Calorie Day!',
                 subtitle: `จัดสรรพลังงานได้ ${currentCal} / ${targetCal} kcal ตรงเป้าหมายเป๊ะ`,
@@ -523,7 +564,7 @@
         const targets = getTargetsSafe();
         const currentCal = Math.round(todayLogs.reduce((s, x) => s + (Number(x.cal) || 0), 0));
         const currentP = Math.round(todayLogs.reduce((s, x) => s + (Number(x.p) || 0), 0) * 10) / 10;
-        const targetCal = Math.round(targets.totalCal);
+        const targetCal = Math.round(targets.targetCal || targets.totalCal || 0);
         const targetP = Math.round(targets.pGram);
 
         const currentGlasses = (appState.waterByDate && appState.waterByDate[today]) || 0;

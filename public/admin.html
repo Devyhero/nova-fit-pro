@@ -750,12 +750,25 @@
                             <p class="text-xs text-slate-400">บันทึกประวัติการพัฒนาสถาปัตยกรรมระบบ, ฟังก์ชันแอดมิน, ความปลอดภัย และโครงสร้างฐานข้อมูล</p>
                         </div>
                         <span class="px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-mono text-xs font-bold">
-                            Current Version: v5.9.42
+                            Current Version: v5.9.43
                         </span>
                     </div>
 
                     <!-- Changelog Entries List -->
                     <div class="space-y-3.5 text-xs">
+                        <!-- Release: v5.9.43 -->
+                        <div class="p-4 rounded-2xl bg-gradient-to-r from-amber-500/10 via-rose-500/5 to-emerald-500/10 border border-amber-500/30 space-y-2">
+                            <div class="flex items-center justify-between flex-wrap gap-2">
+                                <span class="font-bold text-amber-600 dark:text-amber-400 text-sm">🎯 v5.9.43 (Fix — AI Snap Base Macro Sync, Authoritative Meal Sanitizer &amp; Milestone Revocation)</span>
+                                <span class="text-slate-400 font-mono text-[11px]">31 ธ.ค. 2026</span>
+                            </div>
+                            <ul class="list-disc list-inside text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed">
+                                <li><b>📸 Root Cause 1 — Stale <code>base*</code> Macros in AI Snap (<code>public/ai-snap.js</code>):</b> เพิ่ม <code>bindAiResultBaseSyncListeners()</code> เพื่อซิงค์ <code>_currentAiBaseAnalyzedData</code> แบบเรียลไทม์เมื่อผู้ใช้แก้ไขค่า <code>#aiResCal</code>/<code>#aiResP</code>/<code>#aiResC</code>/<code>#aiResF</code>/<code>#aiResSugar</code>/<code>#aiResSodium</code> และแก้ <code>saveAiAnalyzedMeal()</code> ให้คำนวณ <code>baseCal/baseP/baseC/baseF/baseSugar/baseSodium</code> จากค่าจริงที่ส่งบันทึกหารด้วย <code>safeMult</code> แทนค่าเดิมก่อนแก้ไข</li>
+                                <li><b>🩹 Root Cause 2 — Authoritative Logged Values &amp; Auto-Heal (<code>public/app.js</code>, <code>public/meal-combos.js</code>):</b> เพิ่ม <code>sanitizeMealLogItemWithMeta()</code> / <code>window.sanitizeMealLogItem</code> โดยยึดค่าจริงที่บันทึกเป็นหลัก (ไม่ให้ <code>loadState()</code> เขียนทับ <code>cal/p/c/f</code> ด้วย <code>base* * portion</code> ที่เพี้ยน), เชื่อมใน <code>loadState()</code>, <code>applyCloudState()</code> (ตั้ง <code>localHadExtraData = true</code> เพื่อ flush ค่าที่ซ่อมแล้วกลับขึ้น Firestore), <code>updateMealItemPortion()</code>, <code>copyYesterdayMeals()</code> และ <code>meal-combos.js</code></li>
+                                <li><b>🎉 Root Cause 3 — Revoked Milestone Auto-Dismiss &amp; <code>targetCal</code> Fix (<code>public/living-companion.js</code>):</b> เพิ่ม <code>_activeMilestoneKey</code> และ <code>stopCelebrationConfetti()</code>, ปรับ <code>dismissMilestoneCelebration({ stopConfetti })</code>, ซิงค์และล้าง key ใน <code>sessionStorage</code> เมื่อยอดลดต่ำกว่าเป้าใน <code>checkMilestoneCelebrations()</code> และแก้ <code>targets.totalCal</code> → <code>targets.targetCal || targets.totalCal || 0</code></li>
+                                <li><b>🩺 Data Repair &amp; Regression Guard:</b> สำรองและซ่อมค่า <code>baseP: 400 → 25</code> ของรายการ <code>กับข้าว</code> (<code>ai_myb917jn_jfyqy</code>, <code>2026-12-31</code>) ใน Firestore สำหรับ <code>benznova01@gmail.com</code> (ยืนยัน mismatches = 0 ครบ 79 วัน) และเพิ่ม CDP Regression Test 63 ใน <code>scripts/test-browser-cdp.js</code></li>
+                            </ul>
+                        </div>
                         <!-- Release: v5.9.42 -->
                         <div class="p-4 rounded-2xl bg-gradient-to-r from-rose-500/10 via-amber-500/5 to-emerald-500/10 border border-rose-500/30 space-y-2">
                             <div class="flex items-center justify-between flex-wrap gap-2">
@@ -2432,7 +2445,7 @@
     <div id="toastContainer" class="fixed bottom-6 left-1/2 -translate-x-1/2 sm:left-auto sm:right-5 sm:translate-x-0 z-[100001] flex flex-col items-center sm:items-end gap-2 pointer-events-none max-w-[92vw] w-auto"></div>
 
     <!-- Admin Logic Script -->
-    <script type="module" src="admin.js?v=5.9.42"></script>
+    <script type="module" src="admin.js?v=5.9.43"></script>
 
 </body>
 

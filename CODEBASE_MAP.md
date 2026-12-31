@@ -8,8 +8,8 @@
 
 | File | Approximate Size | Responsibility |
 |---|---|---|
-| `public/index.html` | ~440 KB (5,699 lines) | User interface, section accordions, all modal templates, SW bootstrap |
-| `public/app.js` | ~182 KB (3,303 lines) | Core business logic, macro calculation, meals logging, modals |
+| `public/index.html` | ~445 KB (5,751 lines) | User interface, section accordions, all modal templates, SW bootstrap |
+| `public/app.js` | ~187 KB (3,368 lines) | Core business logic, authoritative meal sanitizer (`sanitizeMealLogItem`), macro calculation, meals logging, modals |
 | `public/period-tracker.js` | ~35 KB (901 lines) | Smart Menstrual & Hormone Cycle Tracker: 4-phase analysis, triple-channel alert engine (Bell, Web Push & MeowNova), daily flow/symptom logger |
 | `public/web-push.js` | ~8 KB (198 lines) | Web push notifications permission, FCM integration, status UI & local watch tests |
 | `public/water-tracker.js` | ~8 KB (165 lines) | Water intake calculator, targets, clickable glass icons, progress bar & hydration advice |
@@ -21,8 +21,8 @@
 | `public/quick-add.js` | ~10 KB (243 lines) | Apple-grade smooth animated modal controller, profile drawer, onboarding prompt (auto-prompts App Tour on new version) & quick meal logger |
 | `public/health-nav.js` | ~24 KB (691 lines) | Health-First Remaining Calories Hero, 7-Day Date Strip, Native Mobile Multi-Tab Bottom Nav, Quick Log Action Sheet, 7-Day Moving Average Weight Trend, Daily Sleep/Energy Check-in, Balance Score & always-visible WHO Sugar/Sodium Guardrail progress bars |
 | `public/pet-companion.js` | ~56 KB (1,423 lines) | Fitness Pet Companion: 3 elemental species (Sparky, Rocky, Dewy), 5 stages evolution, TCG collectible rarity frames, mythic holographic foil effects, mystery silhouette cards, active days tracking, Admin Sandbox Engine & 1-click fresh reset |
-| `public/meal-combos.js` | ~35 KB (618 lines) | Meal combos (sets), yesterday copying & visual portion editor modal |
-| `public/living-companion.js` | ~52 KB (918 lines) | Living companion empathy nudges, LRU speech diversity, milestone celebration confetti, quotes & timers |
+| `public/meal-combos.js` | ~35 KB (678 lines) | Meal combos (sets), yesterday copying & visual portion editor modal (uses `sanitizeMealLogItem`) |
+| `public/living-companion.js` | ~55 KB (959 lines) | Living companion empathy nudges, LRU speech diversity, milestone celebration confetti with auto-dismiss on revoked targets, quotes & timers |
 | `public/mascot-companion.js` | ~50 KB (1,239 lines) | MeowNova avocado cat mascot, 5-mood sprite engine, LRU speech diversity, quick action hub & AI health coach |
 | `public/prestige-wardrobe.js` | ~47 KB (880 lines) | Prestige avatar frames, anti-cheat streak engine, app tour guide (10 slides including Pet Companion, Period Tracker, Health-First UX & WHO Sugar/Sodium) & profile customizer |
 | `public/share-card.js` | ~30 KB (612 lines) | High-resolution 1080x1420 HTML5 Canvas daily summary share card generator |
@@ -41,7 +41,7 @@
 | `public/sw.js` | ~7 KB | PWA Service Worker, precaching, cache-busting, skipWaiting lifecycle |
 | `public/version.json` | ~2 KB | App version manifest for PWA update checks |
 | `scripts/test-preflight.js` | ~10 KB | Syntax checker, HTML tag balance, asset verification, version alignment |
-| `scripts/test-browser-cdp.js`| ~180 KB | 62 automated browser E2E tests via Chrome DevTools Protocol |
+| `scripts/test-browser-cdp.js`| ~216 KB | 63 automated browser E2E tests via Chrome DevTools Protocol |
 | `firestore.rules` | ~3.7 KB | Firestore security rules (role-based user vs admin permissions) |
 | `GEMINI.md` | ~8.5 KB | Core AI workflow rules, 2-device sync standards, release protocols |
 
@@ -53,7 +53,7 @@ Persisted in `localStorage.getItem('fitmacro_pro_v4_state')` and synchronized to
 
 ```javascript
 state = {
-    version: '5.9.42',                 // Current semantic version
+    version: '5.9.43',                 // Current semantic version
     theme: 'dark' | 'light',           // App theme
     selectedDate: 'YYYY-MM-DD',        // Active viewing date (resets to today on boot)
     lastActiveDate: 'YYYY-MM-DD',      // Last recorded activity date
@@ -122,39 +122,39 @@ state = {
 
 ---
 
-## 📍 3. Code Index by Line Range in `public/app.js` (Updated v5.9.42)
+## 📍 3. Code Index by Line Range in `public/app.js` (Updated v5.9.43)
 
 > Check line ranges here before reading code. Use targeted line ranges with `read_file` to minimize token consumption.
 
-- **L1 – L225**: State Definition, Default State, Asian BMI Criteria & Ideal Weight Calculator (`APP_VERSION`, `getBmiDetails`, default `state`, `periodTracker`, `pet`, `cleanDuplicateMealLogs`)
+- **L1 – L310**: State Definition, Default State, Asian BMI Criteria & Meal Sanitizers (`APP_VERSION`, `getBmiDetails`, default `state`, `periodTracker`, `pet`, `cleanDuplicateMealLogs`, `sanitizeMealLogItemWithMeta`, `sanitizeMealLogItem`)
 - **[MODULARIZED]**: Sound Effects & Web Audio Synthesizer ➔ `public/sound-effects.js` (171 lines)
-- **L226 – L458**: Storage Engine & Core State (`loadState`, `saveState` with `QuotaExceededError` cache pruning)
+- **L311 – L511**: Storage Engine & Core State (`loadState`, `saveState` with `QuotaExceededError` cache pruning)
 - **[MODULARIZED]**: Prestige Avatar Frames, Anti-Cheat & App Tour Guide ➔ `public/prestige-wardrobe.js` (880 lines, includes 10-step Interactive App Tour Guide with Period Tracker, Health-First UX & WHO Sugar/Sodium slides)
-- **L459 – L601**: Toast Watchdog Engine, UI Preloader & Mini Loader (`showToast`, `showMiniLoader`, `hideMiniLoader`, `initAppPreloader`, `dismissAppPreloader`)
+- **L512 – L665**: Toast Watchdog Engine, UI Preloader & Mini Loader (`showToast`, `showMiniLoader`, `hideMiniLoader`, `initAppPreloader`, `dismissAppPreloader`)
 - **[MODULARIZED]**: Web Push Notifications & FCM Engine ➔ `public/web-push.js` (198 lines)
-- **L602 – L875**: Theme & Smooth Accordions (`toggleTheme`, `animateSmoothAccordion`, `toggleCardSection`, `renderAllSectionCollapses`)
-- **L876 – L1350**: Profile Targets, Asian BMI Health Classification & Macro Calculator (`getCalculatedTargets`, `getBmiDetails`, `applyBmrSafetyFloor`, `setDayType`, `renderAll`, `renderPeriodTracker`, `renderPetCompanionWidget`)
+- **L666 – L928**: Theme & Smooth Accordions (`toggleTheme`, `animateSmoothAccordion`, `toggleCardSection`, `renderAllSectionCollapses`)
+- **L929 – L1403**: Profile Targets, Asian BMI Health Classification & Macro Calculator (`getCalculatedTargets`, `getBmiDetails`, `applyBmrSafetyFloor`, `setDayType`, `renderAll`, `renderPeriodTracker`, `renderPetCompanionWidget`)
 - **[MODULARIZED]**: Fitness Pet Companion & Evolution Engine ➔ `public/pet-companion.js` (1,423 lines, includes TCG Collectible Rarity Frames, Mythic Foil Effects & Admin Sandbox Engine)
 - **[MODULARIZED]**: Smart Menstrual & Hormone Cycle Tracker Engine ➔ `public/period-tracker.js` (901 lines, female-only dynamic mount, 4-phase cycle calculation, triple-channel alert engine: Bell, Web Push & MeowNova empathy)
-- **L1351 – L1453**: Macro Presets & Universal Food Search (`setMacroPreset`, `setProtein2gPerKg`, `adjustMacros`, `selectCategory`, `onSearchFood`, `clearFoodSearch`)
-- **L1454 – L1926**: Custom Confirm Dialog & Cloud Food DB Sync (`showConfirmDialog`, `applyCentralFoodsFromCloud`, `renderFoodDatabaseExplorer`)
+- **L1404 – L1506**: Macro Presets & Universal Food Search (`setMacroPreset`, `setProtein2gPerKg`, `adjustMacros`, `selectCategory`, `onSearchFood`, `clearFoodSearch`)
+- **L1507 – L1979**: Custom Confirm Dialog & Cloud Food DB Sync (`showConfirmDialog`, `applyCentralFoodsFromCloud`, `renderFoodDatabaseExplorer`)
 - **[MODULARIZED]**: Water Tracker & Hydration Engine ➔ `public/water-tracker.js` (165 lines)
 - **[MODULARIZED]**: Body Weight, Workouts & Weekly Analytics Engine ➔ `public/body-tracker.js` (610 lines, with Asian BMI badge & Ideal Weight sync)
-- **L1927 – L2233**: Date Tracker & Nutrition Progress Coordinator (`renderDateTrackerAndRecommendations`)
-- **[MODULARIZED]**: Meal Combos & Visual Editor Engine ➔ `public/meal-combos.js` (618 lines)
+- **L1980 – L2286**: Date Tracker & Nutrition Progress Coordinator (`renderDateTrackerAndRecommendations`)
+- **[MODULARIZED]**: Meal Combos & Visual Editor Engine ➔ `public/meal-combos.js` (678 lines, sanitizes items via `sanitizeMealLogItem`)
 - **[MODULARIZED]**: Supplements & Vitamins Engine ➔ `public/supplements.js` (319 lines)
 - **[MODULARIZED]**: Smart Coach Recommendations Engine ➔ `public/coach-engine.js` (405 lines)
-- **L2234 – L2575**: Date Navigation & Daily Meals CRUD (`onDateChange`, `shiftDate`, `goToToday`, `addFoodItem`, `openFoodMealPicker`, `removeFoodItem`)
+- **L2287 – L2632**: Date Navigation & Daily Meals CRUD (`onDateChange`, `shiftDate`, `goToToday`, `addFoodItem`, `openFoodMealPicker`, `updateMealItemPortion`, `removeFoodItem`, `copyYesterdayMeals`)
 - **[MODULARIZED]**: Daily Report, Changelog & App Updates Engine ➔ `public/daily-report.js` (280 lines)
 - **[MODULARIZED]**: Intermittent Fasting (IF) Engine ➔ `public/fasting-engine.js` (431 lines)
 - **[MODULARIZED]**: Visual Share Card (HTML5 Canvas) ➔ `public/share-card.js` (612 lines)
 - **[MODULARIZED]**: Data Backup, Restore & PWA Engine ➔ `public/data-backup.js` (158 lines)
-- **L2576 – L3264**: Copy Summary, Service Worker Bootstrap, Cloud State Merge Adapter & Day Rollover (`copyDailySummaryToClipboard`, `autoSyncMealByTime`, `checkDayRollover`, `applyCloudState` L2815–L3191 returning `{ localHadExtraData }`)
+- **L2633 – L3328**: Copy Summary, Service Worker Bootstrap, Cloud State Merge Adapter & Day Rollover (`copyDailySummaryToClipboard`, `autoSyncMealByTime`, `checkDayRollover`, `applyCloudState` L2872–L3283 returning `{ localHadExtraData }`)
 - **[MODULARIZED]**: Apple-Grade Modals & Profile Drawer ➔ `public/quick-add.js` (281 lines, standardized Quick Add item schema & auto-prompts App Tour on new version update)
 - **[MODULARIZED]**: Health-First Hero, 7-Day Date Strip, Mobile Multi-Tab Bottom Nav & Daily Check-in ➔ `public/health-nav.js` (691 lines, includes Remaining Calories Hero, Quick Log Action Sheet, 7-Day Moving Average Weight Trend & always-visible WHO Sugar/Sodium Guardrail bars)
-- **[MODULARIZED]**: Living App Companion & Milestone Confetti ➔ `public/living-companion.js` (918 lines)
+- **[MODULARIZED]**: Living App Companion & Milestone Confetti ➔ `public/living-companion.js` (959 lines, auto-dismisses revoked milestones & clears `sessionStorage` flags)
 - **[MODULARIZED]**: MeowNova Mascot Companion & AI Health Coach ➔ `public/mascot-companion.js` (1,290 lines)
-- **L3265 – L3303**: Window Global Handlers & Dynamic Exports (Global `window.xxx` bindings)
+- **L3329 – L3368**: Window Global Handlers & Dynamic Exports (Global `window.xxx` bindings)
 
 ---
 

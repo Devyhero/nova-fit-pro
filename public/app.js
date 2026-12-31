@@ -1,4 +1,4 @@
-const APP_VERSION = '5.9.42';
+const APP_VERSION = '5.9.43';
 window.APP_VERSION = APP_VERSION;
         const STORAGE_KEY = 'fitmacro_pro_v4_state';
 
@@ -221,6 +221,91 @@ window.APP_VERSION = APP_VERSION;
             return cleaned;
         }
         window.cleanDuplicateMealLogs = cleanDuplicateMealLogs;
+
+        // Treat actual logged macro values as authoritative and auto-heal missing/stale base* fields
+        function sanitizeMealLogItemWithMeta(m) {
+            if (!m || typeof m !== 'object') return { item: m, repaired: false };
+            let repaired = false;
+            const out = { ...m };
+
+            if (!out.id) {
+                out.id = 'log_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+                repaired = true;
+            }
+            if (!out.meal) {
+                out.meal = inferMealFromTime(out.time);
+                repaired = true;
+            }
+
+            const rawPortion = Number(out.portion);
+            const portion = (Number.isFinite(rawPortion) && rawPortion > 0) ? rawPortion : 1;
+            if (out.portion !== portion) {
+                if (out.portion !== undefined && out.portion !== null) {
+                    repaired = true;
+                }
+                out.portion = portion;
+            }
+
+            const syncField = (field, baseField, decimals, clampNonNegative = false) => {
+                const rawActual = out[field];
+                const rawBase = out[baseField];
+                const hasActual = rawActual !== undefined && rawActual !== null && Number.isFinite(Number(rawActual));
+                const hasBase = rawBase !== undefined && rawBase !== null && Number.isFinite(Number(rawBase));
+                const roundVal = (n) => decimals === 1 ? Math.round(n * 10) / 10 : Math.round(n);
+                const tol = decimals === 1 ? Math.max(1, 0.6 * portion) : Math.max(2, portion);
+
+                let actual;
+                if (hasActual) {
+                    actual = Number(rawActual);
+                } else if (hasBase) {
+                    actual = roundVal(Number(rawBase) * portion);
+                    repaired = true;
+                } else {
+                    actual = 0;
+                    repaired = true;
+                }
+                if (clampNonNegative) actual = Math.max(0, actual);
+                const cleanActual = roundVal(actual);
+                out[field] = cleanActual;
+
+                if (hasBase && Math.abs(Number(rawBase) * portion - cleanActual) <= tol) {
+                    out[baseField] = clampNonNegative ? Math.max(0, Number(rawBase)) : Number(rawBase);
+                } else {
+                    const healedBase = roundVal(cleanActual / portion);
+                    out[baseField] = clampNonNegative ? Math.max(0, healedBase) : healedBase;
+                    repaired = true;
+                }
+            };
+
+            syncField('cal', 'baseCal', 0, true);
+            syncField('p', 'baseP', 1, true);
+            syncField('c', 'baseC', 1, true);
+            syncField('f', 'baseF', 1, true);
+
+            const hasSugar = (out.sugar !== undefined && out.sugar !== null && Number.isFinite(Number(out.sugar)))
+                || (out.baseSugar !== undefined && out.baseSugar !== null && Number.isFinite(Number(out.baseSugar)));
+            if (hasSugar) {
+                syncField('sugar', 'baseSugar', 1, true);
+            } else {
+                delete out.sugar;
+                delete out.baseSugar;
+            }
+
+            const hasSodium = (out.sodium !== undefined && out.sodium !== null && Number.isFinite(Number(out.sodium)))
+                || (out.baseSodium !== undefined && out.baseSodium !== null && Number.isFinite(Number(out.baseSodium)));
+            if (hasSodium) {
+                syncField('sodium', 'baseSodium', 0, true);
+            } else {
+                delete out.sodium;
+                delete out.baseSodium;
+            }
+
+            return { item: out, repaired };
+        }
+        function sanitizeMealLogItem(m) {
+            return sanitizeMealLogItemWithMeta(m).item;
+        }
+        window.sanitizeMealLogItem = sanitizeMealLogItem;
         let lastRecCacheKey = '';
 
         function loadState() {
@@ -307,9 +392,10 @@ window.APP_VERSION = APP_VERSION;
                         localStorage.setItem('novafit_profile_prompted', 'true');
                     }
 
-                    // Data migration: ensure all logs have meal and base macros & deduplicate ghost clones
+                    // Data migration: ensure all logs have meal and consistent base macros (logged value is authoritative) & deduplicate ghost clones
                     if (state.logsByDate) {
                         let hadGhostDuplicates = false;
+                        let hadRepairedLogs = false;
                         Object.keys(state.logsByDate).forEach(date => {
                             const rawList = state.logsByDate[date] || [];
                             const cleanedList = cleanDuplicateMealLogs(rawList);
@@ -317,46 +403,13 @@ window.APP_VERSION = APP_VERSION;
                                 hadGhostDuplicates = true;
                             }
                             state.logsByDate[date] = cleanedList.map(m => {
-                                const id = m.id || ('log_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7));
-                                const portion = m.portion || 1;
-                                const baseCal = m.baseCal !== undefined ? m.baseCal : Math.round(m.cal / portion);
-                                const baseP = m.baseP !== undefined ? m.baseP : Math.round((m.p / portion) * 10) / 10;
-                                const baseC = m.baseC !== undefined ? m.baseC : Math.round((m.c / portion) * 10) / 10;
-                                const baseF = m.baseF !== undefined ? m.baseF : Math.round((m.f / portion) * 10) / 10;
-                                const meal = m.meal || inferMealFromTime(m.time);
-                                const migrated = {
-                                    ...m,
-                                    id,
-                                    meal,
-                                    portion,
-                                    baseCal,
-                                    baseP,
-                                    baseC,
-                                    baseF,
-                                    cal: Math.round(baseCal * portion),
-                                    p: Math.round(baseP * portion * 10) / 10,
-                                    c: Math.round(baseC * portion * 10) / 10,
-                                    f: Math.round(baseF * portion * 10) / 10
-                                };
-                                if (m.sugar !== undefined && m.sugar !== null && isFinite(Number(m.sugar))) {
-                                    const baseSugar = m.baseSugar !== undefined && isFinite(Number(m.baseSugar))
-                                        ? Math.round(Number(m.baseSugar) * 10) / 10
-                                        : Math.round(((Number(m.sugar) || 0) / portion) * 10) / 10;
-                                    migrated.baseSugar = baseSugar;
-                                    migrated.sugar = Math.round(baseSugar * portion * 10) / 10;
-                                }
-                                if (m.sodium !== undefined && m.sodium !== null && isFinite(Number(m.sodium))) {
-                                    const baseSodium = m.baseSodium !== undefined && isFinite(Number(m.baseSodium))
-                                        ? Math.round(Number(m.baseSodium))
-                                        : Math.round((Number(m.sodium) || 0) / portion);
-                                    migrated.baseSodium = baseSodium;
-                                    migrated.sodium = Math.round(baseSodium * portion);
-                                }
-                                return migrated;
+                                const { item, repaired } = sanitizeMealLogItemWithMeta(m);
+                                if (repaired) hadRepairedLogs = true;
+                                return item;
                             });
                         });
-                        if (hadGhostDuplicates) {
-                            console.log('Cleaned up ghost duplicate meal logs from multi-device sync');
+                        if (hadGhostDuplicates || hadRepairedLogs) {
+                            console.log('Sanitized meal logs (duplicates/stale base macros repaired)');
                             saveState();
                             if (window.triggerCloudSync) window.triggerCloudSync(false);
                         }
@@ -2423,10 +2476,13 @@ window.APP_VERSION = APP_VERSION;
             }
             if (newPortion > 10) newPortion = 10;
 
-            const baseCal = item.baseCal !== undefined ? item.baseCal : Math.round(item.cal / curPortion);
-            const baseP = item.baseP !== undefined ? item.baseP : Math.round((item.p / curPortion) * 10) / 10;
-            const baseC = item.baseC !== undefined ? item.baseC : Math.round((item.c / curPortion) * 10) / 10;
-            const baseF = item.baseF !== undefined ? item.baseF : Math.round((item.f / curPortion) * 10) / 10;
+            const { item: normalizedItem } = sanitizeMealLogItemWithMeta(item);
+            Object.assign(item, normalizedItem);
+            curPortion = item.portion;
+            const baseCal = item.baseCal;
+            const baseP = item.baseP;
+            const baseC = item.baseC;
+            const baseF = item.baseF;
 
             item.portion = newPortion;
             item.baseCal = baseCal;
@@ -2544,7 +2600,8 @@ window.APP_VERSION = APP_VERSION;
                 return alert(`ไม่มีรายการอาหารในวันที่ ${yStr} ให้คัดลอกครับ`);
             }
             if (!state.logsByDate[state.selectedDate]) state.logsByDate[state.selectedDate] = [];
-            yMeals.forEach(m => {
+            yMeals.forEach(rawItem => {
+                const m = sanitizeMealLogItem(rawItem);
                 const portion = m.portion || 1;
                 const copiedItem = {
                     ...m,
@@ -2865,12 +2922,20 @@ window.APP_VERSION = APP_VERSION;
                 mergedLogs = { ...(cloudState.logsByDate || {}) };
             }
 
-            // Sanitize & deduplicate merged logs across all dates to prevent ghost clones
+            // Sanitize & deduplicate merged logs across all dates to prevent ghost clones & stale base* macros
             if (typeof window.cleanDuplicateMealLogs === 'function') {
                 Object.keys(mergedLogs).forEach(date => {
                     mergedLogs[date] = window.cleanDuplicateMealLogs(mergedLogs[date]);
                 });
             }
+            Object.keys(mergedLogs).forEach(date => {
+                if (!Array.isArray(mergedLogs[date])) return;
+                mergedLogs[date] = mergedLogs[date].map(m => {
+                    const { item, repaired } = sanitizeMealLogItemWithMeta(m);
+                    if (repaired && isInitialOrRestore) localHadExtraData = true;
+                    return item;
+                });
+            });
 
             // 2. Profile: Cloud profile wins if it has configured weight > 0
             const cloudWeight = Number(cloudState.profile?.weight) || 0;

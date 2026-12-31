@@ -3884,6 +3884,164 @@ server.listen(PORT, async () => {
             throw new Error('Test 62: Cloud Sync Hardening & Data-Loss Prevention failed: ' + JSON.stringify({ staticSyncGuards, syncHardeningTest }));
         }
 
+        // Test 63: v5.9.43 AI Snap Base Macro Sync, Authoritative Meal Sanitizer & Milestone Auto-Dismiss
+        console.log('Running Test 63: v5.9.43 AI Snap Base Macro Sync, Authoritative Sanitizer & Milestone Auto-Dismiss...');
+        const baseMacroSyncTest = await evalJs(`(async () => {
+            const origStateSnapshot = JSON.parse(JSON.stringify(state));
+            const origStorage = localStorage.getItem(STORAGE_KEY);
+            const origRecents = localStorage.getItem('novafit_recent_photos');
+            const today = getTodayStr();
+            const sessionKey = 'novafit_celebrated_milestones_' + today;
+            const origSession = sessionStorage.getItem(sessionKey);
+            const origAlerts = window.alert;
+            window.alert = () => {};
+
+            try {
+                // Ensure banner is reset and water milestone won't mask protein milestone
+                sessionStorage.removeItem(sessionKey);
+                if (typeof dismissMilestoneCelebration === 'function') dismissMilestoneCelebration({ stopConfetti: true });
+                await new Promise(r => setTimeout(r, 450));
+                state.waterByDate[today] = 0;
+
+                // 1. AI Snap manual edit without multiplier updates base* on save
+                state.logsByDate[today] = [];
+                renderAiAnalysisResult({
+                    foodName: 'กับข้าว',
+                    cal: 500,
+                    p: 400,
+                    c: 150,
+                    f: 20,
+                    sugar: 10,
+                    sodium: 800,
+                    servingSize: '1 ที่'
+                }, true);
+                document.getElementById('aiResP').value = '25';
+                document.getElementById('aiResSugar').value = '2';
+                document.getElementById('aiResSodium').value = '100';
+                saveAiAnalyzedMeal();
+                const saved1 = state.logsByDate[today][0];
+                const manualEditSaveOk = !!saved1 &&
+                    saved1.p === 25 && saved1.baseP === 25 &&
+                    saved1.sugar === 2 && saved1.baseSugar === 2 &&
+                    saved1.sodium === 100 && saved1.baseSodium === 100;
+
+                // 2. AI Snap manual edit + input event + 2x multiplier scales edited value (50, not 800)
+                state.logsByDate[today] = [];
+                renderAiAnalysisResult({
+                    foodName: 'กับข้าว',
+                    cal: 500,
+                    p: 400,
+                    c: 150,
+                    f: 20,
+                    servingSize: '1 ที่'
+                }, true);
+                const aiResP = document.getElementById('aiResP');
+                aiResP.value = '25';
+                aiResP.dispatchEvent(new Event('input', { bubbles: true }));
+                setAiResultPortionMultiplier(2);
+                const scaledInputVal = document.getElementById('aiResP').value;
+                saveAiAnalyzedMeal();
+                const saved2 = state.logsByDate[today][0];
+                const multAfterEditOk = scaledInputVal === '50' && !!saved2 &&
+                    saved2.p === 50 && saved2.baseP === 25 && saved2.portion === 2;
+
+                // 3. loadState() auto-heals corrupted localStorage baseP without clobbering p or triggering milestone
+                sessionStorage.removeItem(sessionKey);
+                if (typeof dismissMilestoneCelebration === 'function') dismissMilestoneCelebration({ stopConfetti: true });
+                await new Promise(r => setTimeout(r, 450));
+                const corruptState = JSON.parse(JSON.stringify(origStateSnapshot));
+                corruptState.waterByDate[today] = 0;
+                corruptState.logsByDate[today] = [{
+                    id: 'corrupt_1', name: 'กับข้าว', meal: 'lunch',
+                    cal: 500, baseCal: 500, p: 25, baseP: 400,
+                    c: 150, baseC: 150, f: 20, baseF: 20,
+                    portion: 1, time: '14:35'
+                }];
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(corruptState));
+                loadState();
+                renderAll();
+                const loadedItem = state.logsByDate[today][0];
+                const bannerEl = document.getElementById('milestoneCelebrationBanner');
+                const loadStateHealOk = !!loadedItem &&
+                    loadedItem.p === 25 && loadedItem.baseP === 25 &&
+                    bannerEl.classList.contains('hidden');
+
+                // 4. updateMealItemPortion(id, 0.5) on a corrupted item scales to 37.5, NOT 600
+                state.logsByDate[today] = [{
+                    id: 'corrupt_2', name: 'กับข้าว', meal: 'lunch',
+                    cal: 500, baseCal: 500, p: 25, baseP: 400,
+                    c: 150, baseC: 150, f: 20, baseF: 20,
+                    portion: 1, time: '14:35'
+                }];
+                updateMealItemPortion('corrupt_2', 0.5);
+                const resizedItem = state.logsByDate[today][0];
+                const portionResizeHealOk = !!resizedItem &&
+                    resizedItem.portion === 1.5 && resizedItem.p === 37.5 && resizedItem.baseP === 25;
+
+                // 5. applyCloudState heals corrupted cloud baseP and flags localHadExtraData === true
+                state.logsByDate[today] = [];
+                const corruptedCloud = JSON.parse(JSON.stringify(state));
+                corruptedCloud.logsByDate[today] = [{
+                    id: 'corrupt_cloud_1', name: 'กับข้าว', meal: 'lunch',
+                    cal: 500, baseCal: 500, p: 25, baseP: 400,
+                    c: 150, baseC: 150, f: 20, baseF: 20,
+                    portion: 1, time: '14:35'
+                }];
+                const cloudRes = window.applyCloudState(corruptedCloud, true);
+                const cloudItem = state.logsByDate[today][0];
+                const cloudHealOk = !!cloudRes && cloudRes.localHadExtraData === true &&
+                    !!cloudItem && cloudItem.p === 25 && cloudItem.baseP === 25;
+
+                // 6. Milestone triggers on high-protein meal and auto-dismisses + clears sessionStorage on delete
+                sessionStorage.removeItem(sessionKey);
+                if (typeof dismissMilestoneCelebration === 'function') dismissMilestoneCelebration({ stopConfetti: true });
+                await new Promise(r => setTimeout(r, 450));
+                state.waterByDate[today] = 0;
+                state.logsByDate[today] = [{
+                    id: 'high_p_1', name: 'อกไก่ยักษ์ทดสอบ', meal: 'lunch',
+                    cal: 850, baseCal: 850, p: 200, baseP: 200,
+                    c: 0, baseC: 0, f: 5, baseF: 5,
+                    portion: 1, time: '12:00'
+                }];
+                renderAll();
+                const bannerShownOnAdd = !bannerEl.classList.contains('hidden');
+                const flagSetOnAdd = JSON.parse(sessionStorage.getItem(sessionKey) || '[]').includes('protein');
+                removeFoodItem('high_p_1');
+                await new Promise(r => setTimeout(r, 450));
+                const bannerHiddenOnDelete = bannerEl.classList.contains('hidden');
+                const flagClearedOnDelete = !JSON.parse(sessionStorage.getItem(sessionKey) || '[]').includes('protein');
+
+                return {
+                    manualEditSaveOk,
+                    multAfterEditOk,
+                    loadStateHealOk,
+                    portionResizeHealOk,
+                    cloudHealOk,
+                    bannerShownOnAdd,
+                    flagSetOnAdd,
+                    bannerHiddenOnDelete,
+                    flagClearedOnDelete
+                };
+            } finally {
+                window.alert = origAlerts;
+                if (origRecents === null) localStorage.removeItem('novafit_recent_photos');
+                else localStorage.setItem('novafit_recent_photos', origRecents);
+                if (origSession === null) sessionStorage.removeItem(sessionKey);
+                else sessionStorage.setItem(sessionKey, origSession);
+                if (typeof dismissMilestoneCelebration === 'function') dismissMilestoneCelebration({ stopConfetti: true });
+                Object.keys(state).forEach(k => delete state[k]);
+                Object.assign(state, origStateSnapshot);
+                window.state = state;
+                if (origStorage === null) localStorage.removeItem(STORAGE_KEY);
+                else localStorage.setItem(STORAGE_KEY, origStorage);
+                renderAll();
+            }
+        })()`);
+        console.log('AI Snap base macro sync & milestone revocation verified:', baseMacroSyncTest);
+        if (!baseMacroSyncTest || !Object.values(baseMacroSyncTest).every(Boolean)) {
+            throw new Error('Test 63: AI Snap Base Macro Sync, Authoritative Sanitizer & Milestone Auto-Dismiss failed: ' + JSON.stringify(baseMacroSyncTest));
+        }
+
         ws.close();
         console.log('========================================');
         console.log('🎉 ALL BROWSER CDP INTEGRATION TESTS PASSED 100%!');
