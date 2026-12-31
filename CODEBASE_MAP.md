@@ -8,10 +8,10 @@
 
 | File | Approximate Size | Responsibility |
 |---|---|---|
-| `public/index.html` | ~445 KB (5,751 lines) | User interface, section accordions, all modal templates, SW bootstrap |
+| `public/index.html` | ~448 KB (5,779 lines) | User interface, section accordions, all modal templates, SW bootstrap |
 | `public/app.js` | ~187 KB (3,368 lines) | Core business logic, authoritative meal sanitizer (`sanitizeMealLogItem`), macro calculation, meals logging, modals |
 | `public/period-tracker.js` | ~35 KB (901 lines) | Smart Menstrual & Hormone Cycle Tracker: 4-phase analysis, triple-channel alert engine (Bell, Web Push & MeowNova), daily flow/symptom logger |
-| `public/web-push.js` | ~8 KB (198 lines) | Web push notifications permission, FCM integration, status UI & local watch tests |
+| `public/web-push.js` | ~13 KB (313 lines) | Web push notifications permission, FCM integration, actionable deep-link handlers (`handleNotificationDeepLink`, `consumePushDeepLinkFromUrl`), status UI & watch tests |
 | `public/water-tracker.js` | ~8 KB (165 lines) | Water intake calculator, targets, clickable glass icons, progress bar & hydration advice |
 | `public/body-tracker.js` | ~30 KB (606 lines) | Body weight tracking, workout logging, burned cal deduction & 7-day weekly analytics chart |
 | `public/coach-engine.js` | ~24 KB (405 lines) | Smart Coach recommendations, remaining macro heuristics, Gemini AI analysis & food cards |
@@ -24,7 +24,7 @@
 | `public/meal-combos.js` | ~35 KB (678 lines) | Meal combos (sets), yesterday copying & visual portion editor modal (uses `sanitizeMealLogItem`) |
 | `public/living-companion.js` | ~55 KB (959 lines) | Living companion empathy nudges, LRU speech diversity, milestone celebration confetti with auto-dismiss on revoked targets, quotes & timers |
 | `public/mascot-companion.js` | ~50 KB (1,239 lines) | MeowNova avocado cat mascot, 5-mood sprite engine, LRU speech diversity, quick action hub & AI health coach |
-| `public/prestige-wardrobe.js` | ~47 KB (880 lines) | Prestige avatar frames, anti-cheat streak engine, app tour guide (10 slides including Pet Companion, Period Tracker, Health-First UX & WHO Sugar/Sodium) & profile customizer |
+| `public/prestige-wardrobe.js` | ~48 KB (888 lines) | Prestige avatar frames, anti-cheat streak engine, app tour guide (11 slides including Pet Companion, Period Tracker, Health-First UX, WHO Sugar/Sodium & Smart Nutrition Push) & profile customizer |
 | `public/share-card.js` | ~30 KB (612 lines) | High-resolution 1080x1420 HTML5 Canvas daily summary share card generator |
 | `public/fasting-engine.js` | ~20 KB (431 lines) | Intermittent Fasting (IF) timer engine, progress rings, stage notifications |
 | `public/meal-combos.js` | ~30 KB (618 lines) | Meal combos (sets), copy meal from yesterday, visual ingredient portion editor |
@@ -40,8 +40,11 @@
 | `public/admin.js` | ~188 KB | Admin auth, user inspection, DAU/Peak metrics, push messaging, audit logs |
 | `public/sw.js` | ~7 KB | PWA Service Worker, precaching, cache-busting, skipWaiting lifecycle |
 | `public/version.json` | ~2 KB | App version manifest for PWA update checks |
-| `scripts/test-preflight.js` | ~10 KB | Syntax checker, HTML tag balance, asset verification, version alignment |
-| `scripts/test-browser-cdp.js`| ~216 KB | 63 automated browser E2E tests via Chrome DevTools Protocol |
+| `scripts/test-preflight.js` | ~10 KB | Syntax checker (including `functions/*.js`), HTML tag balance, asset verification, version alignment |
+| `scripts/test-smart-push-engine.js` | ~11 KB | Unit test suite + `--dry-run-live` Firestore preview for Phase 1 smart personalized push engine |
+| `scripts/test-browser-cdp.js`| ~220 KB | 64 automated browser E2E tests via Chrome DevTools Protocol |
+| `functions/smart-push-engine.js` | ~22 KB | Pure CommonJS per-user nutrition context push engine (smart skip, WHO sugar/sodium, IF, period, supplements, streak, Thai menu matching, LRU, daily cap, deep-links) |
+| `functions/index.js` | ~22 KB | Cloud Functions v2 push scheduler & broadcast endpoint powered by `smart-push-engine.js` |
 | `firestore.rules` | ~3.7 KB | Firestore security rules (role-based user vs admin permissions) |
 | `GEMINI.md` | ~8.5 KB | Core AI workflow rules, 2-device sync standards, release protocols |
 
@@ -53,7 +56,7 @@ Persisted in `localStorage.getItem('fitmacro_pro_v4_state')` and synchronized to
 
 ```javascript
 state = {
-    version: '5.9.43',                 // Current semantic version
+    version: '5.9.44',                 // Current semantic version
     theme: 'dark' | 'light',           // App theme
     selectedDate: 'YYYY-MM-DD',        // Active viewing date (resets to today on boot)
     lastActiveDate: 'YYYY-MM-DD',      // Last recorded activity date
@@ -122,16 +125,16 @@ state = {
 
 ---
 
-## 📍 3. Code Index by Line Range in `public/app.js` (Updated v5.9.43)
+## 📍 3. Code Index by Line Range in `public/app.js` (Updated v5.9.44)
 
 > Check line ranges here before reading code. Use targeted line ranges with `read_file` to minimize token consumption.
 
 - **L1 – L310**: State Definition, Default State, Asian BMI Criteria & Meal Sanitizers (`APP_VERSION`, `getBmiDetails`, default `state`, `periodTracker`, `pet`, `cleanDuplicateMealLogs`, `sanitizeMealLogItemWithMeta`, `sanitizeMealLogItem`)
 - **[MODULARIZED]**: Sound Effects & Web Audio Synthesizer ➔ `public/sound-effects.js` (171 lines)
 - **L311 – L511**: Storage Engine & Core State (`loadState`, `saveState` with `QuotaExceededError` cache pruning)
-- **[MODULARIZED]**: Prestige Avatar Frames, Anti-Cheat & App Tour Guide ➔ `public/prestige-wardrobe.js` (880 lines, includes 10-step Interactive App Tour Guide with Period Tracker, Health-First UX & WHO Sugar/Sodium slides)
+- **[MODULARIZED]**: Prestige Avatar Frames, Anti-Cheat & App Tour Guide ➔ `public/prestige-wardrobe.js` (888 lines, includes 11-step Interactive App Tour Guide with Period Tracker, Health-First UX, WHO Sugar/Sodium & Smart Nutrition Push slides)
 - **L512 – L665**: Toast Watchdog Engine, UI Preloader & Mini Loader (`showToast`, `showMiniLoader`, `hideMiniLoader`, `initAppPreloader`, `dismissAppPreloader`)
-- **[MODULARIZED]**: Web Push Notifications & FCM Engine ➔ `public/web-push.js` (198 lines)
+- **[MODULARIZED]**: Web Push Notifications, FCM & Actionable Deep-Links Engine ➔ `public/web-push.js` (313 lines)
 - **L666 – L928**: Theme & Smooth Accordions (`toggleTheme`, `animateSmoothAccordion`, `toggleCardSection`, `renderAllSectionCollapses`)
 - **L929 – L1403**: Profile Targets, Asian BMI Health Classification & Macro Calculator (`getCalculatedTargets`, `getBmiDetails`, `applyBmrSafetyFloor`, `setDayType`, `renderAll`, `renderPeriodTracker`, `renderPetCompanionWidget`)
 - **[MODULARIZED]**: Fitness Pet Companion & Evolution Engine ➔ `public/pet-companion.js` (1,423 lines, includes TCG Collectible Rarity Frames, Mythic Foil Effects & Admin Sandbox Engine)

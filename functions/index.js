@@ -2,6 +2,11 @@ const { onRequest } = require("firebase-functions/v2/https");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const admin = require("firebase-admin");
 const webpush = require("web-push");
+const {
+    normalizeSlotPreferenceAllowed,
+    buildUserNutritionContext,
+    evaluateSmartPushForDevice
+} = require("./smart-push-engine");
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -45,52 +50,58 @@ function getBangkokDateTime() {
 }
 
 /**
- * Shared Engine: Evaluates each individual user/guest's water intake for today
- * and dispatches personalized Web Push notifications only to users below thresholdPct.
+ * Helper: Loads users, guest_sessions, and fcm_tokens once per dispatch cycle
+ * and indexes user/guest docs by docId, uid, and deviceId for fast O(1) lookups.
  */
-async function executePersonalizedHydrationDispatch(hConfigInput, todayStr) {
-    const hConfig = hConfigInput || {};
-    const thresholdPct = Number(hConfig.thresholdPct) || 50;
-    const criticalThreshold = Number(hConfig.criticalThreshold) || 25;
-
-    const critMsgs = Array.isArray(hConfig.criticalMsgs) && hConfig.criticalMsgs.length > 0
-        ? hConfig.criticalMsgs
-        : ["🥱 บ่ายนี้เริ่มล้า สมองตื้ออยู่มั้ย? เช็คดูแล้ววันนี้เพิ่งได้น้ำไปนิดเดียวเอง! ลุกไปจิบน้ำสัก 1 แก้วตอนนี้เลยนะ 💧"];
-    const modMsgs = Array.isArray(hConfig.moderateMsgs) && hConfig.moderateMsgs.length > 0
-        ? hConfig.moderateMsgs
-        : ["🥤 บ่ายนี้เติมความสดชื่นอีกนิด! ดื่มน้ำเพิ่มอีก 1-2 แก้วจะแตะ 50% ของเป้าหมายแล้วนะ 💧"];
-
+async function loadPushEvaluationBundle() {
     const [usersSnap, guestsSnap, tokensSnap] = await Promise.all([
         db.collection("users").get(),
         db.collection("guest_sessions").get(),
         db.collection("fcm_tokens").get()
     ]);
 
-    // Map user/device water percentages by both uid and deviceId
-    const userWaterMap = new Map();
-    const processUserWater = (docId, data) => {
+    const userDocMap = new Map();
+    const indexDoc = (docId, data) => {
         if (!data) return;
-        const st = data.state || {};
-        const waterLogs = st.waterByDate || {};
-        let todayGlasses = 0;
-        if (typeof waterLogs[todayStr] === "number") {
-            todayGlasses = waterLogs[todayStr];
-        } else if (data.stats && typeof data.stats.waterGlassesToday === "number") {
-            todayGlasses = data.stats.waterGlassesToday;
-        }
-        const w = parseFloat(st.profile?.weight || data.weight || 60);
-        const targetWaterMl = Math.round(w * 35) || 2000;
-        const waterMl = (todayGlasses > 30) ? todayGlasses : (todayGlasses * 250);
-        const pct = Math.round((waterMl / targetWaterMl) * 100);
-        userWaterMap.set(docId, pct);
-        if (data.uid) userWaterMap.set(data.uid, pct);
-        if (data.deviceId) userWaterMap.set(data.deviceId, pct);
+        userDocMap.set(docId, data);
+        if (data.uid) userDocMap.set(data.uid, data);
+        if (data.deviceId) userDocMap.set(data.deviceId, data);
     };
 
-    usersSnap.forEach((d) => processUserWater(d.id, d.data()));
-    guestsSnap.forEach((d) => processUserWater(d.id, d.data()));
+    usersSnap.forEach((d) => indexDoc(d.id, d.data()));
+    guestsSnap.forEach((d) => {
+        // Never overwrite an authenticated user doc with an old guest doc sharing the same deviceId
+        const data = d.data();
+        if (!data) return;
+        if (!userDocMap.has(d.id)) userDocMap.set(d.id, data);
+        if (data.deviceId && !userDocMap.has(data.deviceId)) userDocMap.set(data.deviceId, data);
+    });
+
+    const devices = [];
+    tokensSnap.forEach((d) => devices.push({ id: d.id, data: d.data() }));
+
+    return { userDocMap, devices };
+}
+
+/**
+ * Shared Smart Slot Dispatcher: Evaluates each device individually using
+ * smart-push-engine.js (zero AI token cost), supports dry-run previews,
+ * enforces daily caps/anti-fatigue/LRU history, and attaches actionable deep-links.
+ */
+async function executeSmartSlotDispatch(slotKey, options = {}) {
+    const todayStr = options.todayStr || getBangkokDateTime().todayStr;
+    const nowEpochMs = options.nowEpochMs || Date.now();
+    const dryRun = !!options.dryRun;
+    const slotConfig = options.slotConfig || {};
+    const hydrationConfig = options.hydrationConfig || {};
+    const bundle = options.bundle || await loadPushEvaluationBundle();
 
     const sendPromises = [];
+    const stateUpdates = [];
+    const previews = [];
+    const skipReasons = {};
+    const conditionBreakdown = {};
+    let skippedCount = 0;
     let skippedHealthy = 0;
     let criticalSent = 0;
     let moderateSent = 0;
@@ -98,38 +109,54 @@ async function executePersonalizedHydrationDispatch(hConfigInput, todayStr) {
     let androidCount = 0;
     let otherCount = 0;
 
-    tokensSnap.forEach((d) => {
-        const device = d.data();
-        if (!device || !device.pushSubscription || !device.pushSubscription.endpoint) return;
-        if (device.notificationPreferences && device.notificationPreferences.hydration === false) return;
+    const bumpSkip = (reason) => {
+        skippedCount++;
+        skipReasons[reason] = (skipReasons[reason] || 0) + 1;
+        if (reason === "hydration_healthy_skip") skippedHealthy++;
+    };
 
-        // Resolve user's water % by userId first, then deviceId, then token doc id
-        let pct = 0;
-        if (device.userId && userWaterMap.has(device.userId)) {
-            pct = userWaterMap.get(device.userId);
-        } else if (device.deviceId && userWaterMap.has(device.deviceId)) {
-            pct = userWaterMap.get(device.deviceId);
-        } else if (userWaterMap.has(d.id)) {
-            pct = userWaterMap.get(d.id);
+    for (const { id: tokenDocId, data: device } of bundle.devices) {
+        if (!device || !device.pushSubscription || !device.pushSubscription.endpoint) continue;
+        if (!normalizeSlotPreferenceAllowed(device.notificationPreferences, slotKey)) {
+            bumpSkip("preference_disabled");
+            continue;
         }
 
-        // Do Not Disturb if user already reached threshold (e.g. >= 50%)
-        if (pct >= thresholdPct) {
-            skippedHealthy++;
-            return;
+        let userDoc = null;
+        if (device.userId && bundle.userDocMap.has(device.userId)) {
+            userDoc = bundle.userDocMap.get(device.userId);
+        } else if (device.deviceId && bundle.userDocMap.has(device.deviceId)) {
+            userDoc = bundle.userDocMap.get(device.deviceId);
+        } else if (bundle.userDocMap.has(tokenDocId)) {
+            userDoc = bundle.userDocMap.get(tokenDocId);
         }
 
-        let chosenMsg = "";
-        let title = "";
-        if (pct < criticalThreshold) {
-            chosenMsg = critMsgs[Math.floor(Math.random() * critMsgs.length)];
-            title = "💧 บ่ายนี้ร่างกายต้องการน้ำ!";
-            criticalSent++;
-        } else {
-            chosenMsg = modMsgs[Math.floor(Math.random() * modMsgs.length)];
-            title = "🥤 เติมความสดชื่นอีกนิด!";
-            moderateSent++;
+        const ctx = buildUserNutritionContext(userDoc, device, todayStr, nowEpochMs);
+        const decision = evaluateSmartPushForDevice(slotKey, ctx, {
+            slotConfig,
+            hydrationConfig,
+            preferAdminHydrationPool: slotKey === "hydration_behavior",
+            deviceSmartState: device.smartPushState || {},
+            todayStr,
+            maxDailyPerDevice: Number(options.maxDailyPerDevice) || 4
+        });
+
+        if (decision.skip) {
+            bumpSkip(decision.reason || "skipped");
+            if (dryRun) {
+                previews.push({
+                    deviceId: tokenDocId,
+                    userDisplayName: ctx.firstName || device.userDisplayName || "Guest",
+                    skip: true,
+                    reason: decision.reason
+                });
+            }
+            continue;
         }
+
+        conditionBreakdown[decision.condition] = (conditionBreakdown[decision.condition] || 0) + 1;
+        if (decision.condition === "hydration_critical") criticalSent++;
+        if (decision.condition === "hydration_moderate") moderateSent++;
 
         const platform = (device.platform || "").toLowerCase();
         if (platform.includes("ios") || platform.includes("apple") || platform.includes("iphone") || platform.includes("ipad")) {
@@ -140,40 +167,101 @@ async function executePersonalizedHydrationDispatch(hConfigInput, todayStr) {
             otherCount++;
         }
 
+        if (dryRun) {
+            previews.push({
+                deviceId: tokenDocId,
+                userDisplayName: ctx.firstName || device.userDisplayName || "Guest",
+                skip: false,
+                condition: decision.condition,
+                templateId: decision.templateId,
+                title: decision.title,
+                body: decision.body,
+                url: decision.url
+            });
+            continue;
+        }
+
+        // Update in-memory copy so subsequent slots due in the same cron run see updated sentSlots/sentCount
+        device.smartPushState = decision.nextSmartState;
+
         const payload = JSON.stringify({
-            title: title,
-            body: chosenMsg,
+            title: decision.title,
+            body: decision.body,
             icon: "icon-192.png",
             badge: "favicon-32x32.png",
             vibrate: [120, 60, 120],
-            tag: `novafit-hydration-${todayStr}`,
-            data: { url: "./", timestamp: Date.now() }
+            tag: decision.tag,
+            data: {
+                url: decision.url,
+                action: decision.action,
+                meal: decision.meal,
+                condition: decision.condition,
+                timestamp: nowEpochMs
+            }
         });
 
         const p = webpush.sendNotification(device.pushSubscription, payload)
-            .then(() => ({ success: true, id: d.id }))
+            .then(() => {
+                stateUpdates.push(
+                    db.collection("fcm_tokens").doc(tokenDocId).set({
+                        smartPushState: decision.nextSmartState
+                    }, { merge: true }).catch(() => {})
+                );
+                return { success: true, id: tokenDocId };
+            })
             .catch(async (err) => {
                 if (err.statusCode === 410 || err.statusCode === 404) {
-                    await db.collection("fcm_tokens").doc(d.id).delete();
+                    await db.collection("fcm_tokens").doc(tokenDocId).delete().catch(() => {});
                 }
-                return { success: false, id: d.id, error: err.message };
+                return { success: false, id: tokenDocId, error: err.message };
             });
         sendPromises.push(p);
-    });
+    }
 
-    const results = await Promise.allSettled(sendPromises);
-    const delivered = results.filter((r) => r.status === "fulfilled" && r.value.success).length;
+    let delivered = 0;
+    if (!dryRun) {
+        const results = await Promise.allSettled(sendPromises);
+        delivered = results.filter((r) => r.status === "fulfilled" && r.value.success).length;
+        if (stateUpdates.length > 0) {
+            await Promise.allSettled(stateUpdates);
+        }
+    }
 
-    return {
-        totalTargeted: sendPromises.length,
-        delivered,
+    const totalTargeted = dryRun
+        ? previews.filter((p) => !p.skip).length
+        : sendPromises.length;
+
+    const stats = {
+        totalSubscribed: totalTargeted,
+        totalTargeted,
+        delivered: dryRun ? 0 : delivered,
+        skippedCount,
         skippedHealthy,
+        skipReasons,
+        conditionBreakdown,
         criticalSent,
         moderateSent,
         ios: iosCount,
         android: androidCount,
         other: otherCount
     };
+    if (dryRun) {
+        stats.previews = previews;
+    }
+    return stats;
+}
+
+/**
+ * Backward-compatible wrapper for Admin Dashboard's Personalized Hydration button.
+ */
+async function executePersonalizedHydrationDispatch(hConfigInput, todayStr, bundle) {
+    return executeSmartSlotDispatch("hydration_behavior", {
+        hydrationConfig: hConfigInput || {},
+        todayStr,
+        nowEpochMs: Date.now(),
+        dryRun: false,
+        bundle
+    });
 }
 
 /**
@@ -217,6 +305,51 @@ exports.sendPushBroadcast = onRequest({
             });
         }
 
+        // Special Route: Smart Slot Dry-Run Preview (read-only, sends nothing)
+        if (type === "smart_slot_preview") {
+            const { todayStr } = getBangkokDateTime();
+            const targetSlot = slot || "dinner";
+            let hConf = hydrationConfig;
+            if (!hConf && targetSlot === "hydration_behavior") {
+                const hydroDoc = await db.collection("push_schedules").doc("hydration_behavior_config").get();
+                hConf = hydroDoc.exists ? (hydroDoc.data()?.config || {}) : {};
+            }
+            const stats = await executeSmartSlotDispatch(targetSlot, {
+                hydrationConfig: hConf || {},
+                todayStr,
+                nowEpochMs: Date.now(),
+                dryRun: true
+            });
+            return res.status(200).json({
+                success: true,
+                slot: targetSlot,
+                stats
+            });
+        }
+
+        // Special Route: Smart Slot Live Dispatch
+        if (type === "smart_slot_dispatch") {
+            const { todayStr } = getBangkokDateTime();
+            const targetSlot = slot || "dinner";
+            let hConf = hydrationConfig;
+            if (!hConf && targetSlot === "hydration_behavior") {
+                const hydroDoc = await db.collection("push_schedules").doc("hydration_behavior_config").get();
+                hConf = hydroDoc.exists ? (hydroDoc.data()?.config || {}) : {};
+            }
+            const stats = await executeSmartSlotDispatch(targetSlot, {
+                hydrationConfig: hConf || {},
+                todayStr,
+                nowEpochMs: Date.now(),
+                dryRun: false
+            });
+            return res.status(200).json({
+                success: true,
+                slot: targetSlot,
+                message: `Dispatched smart slot [${targetSlot}] to ${stats.delivered}/${stats.totalTargeted} devices (skipped ${stats.skippedCount})`,
+                stats
+            });
+        }
+
         const pushTitle = title || "🥑 บันทึกสุขภาพประจำวัน";
         const pushBody = body || "คุณมีการแจ้งเตือนใหม่จาก NovaFit Pro";
         const targetAudience = audience || "all";
@@ -249,7 +382,7 @@ exports.sendPushBroadcast = onRequest({
             if (targetAudience === "guest" && device.isMember) return;
 
             // Filter by specific slot preference if specified
-            if (slot && device.notificationPreferences && device.notificationPreferences[slot] === false) {
+            if (slot && !normalizeSlotPreferenceAllowed(device.notificationPreferences, slot)) {
                 return;
             }
 
@@ -323,131 +456,156 @@ exports.scheduledPushReminders = onSchedule({
 }, async (event) => {
     try {
         const { todayStr, totalMinutes: currentTotalMinutes } = getBangkokDateTime();
+        const nowEpochMs = Date.now();
 
-        const schedDoc = await db.collection("push_schedules").doc("main_schedule").get();
-        if (schedDoc.exists) {
-            const schedData = schedDoc.data() || {};
-            const slots = schedData.slots || {};
+        const [schedDoc, hydroDoc] = await Promise.all([
+            db.collection("push_schedules").doc("main_schedule").get(),
+            db.collection("push_schedules").doc("hydration_behavior_config").get()
+        ]);
 
-            for (const [slotKey, slot] of Object.entries(slots)) {
-                if (slot.enabled === false) continue;
-                if (!slot.time) continue;
+        const schedData = schedDoc.exists ? (schedDoc.data() || {}) : {};
+        const slots = schedData.slots || {};
+        const smartModeEnabled = schedData.smartMode !== false;
 
-                const [slotH, slotM] = slot.time.split(":").map(Number);
-                const slotTotalMinutes = slotH * 60 + slotM;
+        const hData = hydroDoc.exists ? (hydroDoc.data() || {}) : {};
+        const hConfig = hData.config || {
+            enabled: true,
+            triggerTime: "14:30",
+            thresholdPct: 50,
+            criticalThreshold: 25
+        };
 
-                // Trigger if within a 30-minute window of slot time
-                const diff = currentTotalMinutes - slotTotalMinutes;
-                if (diff >= 0 && diff < 30) {
-                    const dispatchKey = `${todayStr}_${slot.time}`;
-                    const lastDispatched = schedData[`lastDispatched_${slotKey}`];
-                    if (lastDispatched === todayStr || lastDispatched === dispatchKey) {
-                        continue;
-                    }
-
-                    const messages = Array.isArray(slot.messages) && slot.messages.length > 0 ? slot.messages : [];
-                    let chosenMessage = "";
-                    if (messages.length > 0) {
-                        chosenMessage = messages[Math.floor(Math.random() * messages.length)];
-                    } else {
-                        const defaults = {
-                            breakfast: "อรุณสวัสดิ์! อาหารเช้าแสนอร่อยรออยู่ อย่าลืมบันทึกแคลลง NovaFit กันนะครับ 🥞",
-                            lunch: "เที่ยงแล้ว! แวะพักทานข้าวให้อร่อย แล้วบันทึกมื้อเที่ยงกันนะ 🍲",
-                            dinner: "มื้อเย็นวันนี้ทานอะไรดี? บันทึกโภชนาการให้ครบเป้าหมายวันนี้กันครับ 🥗",
-                            streakSaver: "🔥 โค้งสุดท้ายก่อนหมดวัน! บันทึกอาหารวันนี้เพื่อรักษาสถิติ Streak กันเถอะ",
-                            hydration: "💧 ดื่มน้ำแก้วใหม่กันหน่อย! ร่างกายสดชื่น สมองแล่น เผาผลาญดีขึ้น"
-                        };
-                        chosenMessage = defaults[slotKey] || "อย่าลืมดูแลสุขภาพและบันทึกอาหารกับ NovaFit Pro นะครับ 🥑";
-                    }
-
-                    const pushTitle = `${slot.icon || "🥑"} ${slot.title || "แจ้งเตือนสุขภาพ"}`;
-
-                    const payload = JSON.stringify({
-                        title: pushTitle,
-                        body: chosenMessage,
-                        icon: "icon-192.png",
-                        badge: "favicon-32x32.png",
-                        vibrate: [120, 60, 120],
-                        tag: `novafit-scheduled-${slotKey}-${todayStr}`,
-                        data: {
-                            url: "./",
-                            timestamp: Date.now()
-                        }
-                    });
-
-                    const tokensSnap = await db.collection("fcm_tokens").get();
-                    const sendPromises = [];
-
-                    tokensSnap.forEach((docSnap) => {
-                        const device = docSnap.data();
-                        if (!device) return;
-                        if (device.notificationPreferences && device.notificationPreferences[slotKey] === false) return;
-
-                        if (device.pushSubscription && device.pushSubscription.endpoint) {
-                            const p = webpush.sendNotification(device.pushSubscription, payload)
-                                .catch(async (err) => {
-                                    if (err.statusCode === 410 || err.statusCode === 404) {
-                                        await db.collection("fcm_tokens").doc(docSnap.id).delete();
-                                    }
-                                });
-                            sendPromises.push(p);
-                        }
-                    });
-
-                    await Promise.allSettled(sendPromises);
-
-                    await db.collection("push_schedules").doc("main_schedule").set({
-                        [`lastDispatched_${slotKey}`]: dispatchKey,
-                        lastDispatchedAt: admin.firestore.FieldValue.serverTimestamp()
-                    }, { merge: true });
-
-                    console.log(`⏰ Scheduled reminder for [${slotKey}] dispatched to ${sendPromises.length} devices.`);
+        // Determine due slots first to avoid unnecessary Firestore reads when nothing is due
+        const dueSlots = [];
+        for (const [slotKey, slot] of Object.entries(slots)) {
+            if (!slot || slot.enabled === false || !slot.time) continue;
+            const [slotH, slotM] = slot.time.split(":").map(Number);
+            const slotTotalMinutes = slotH * 60 + slotM;
+            const diff = currentTotalMinutes - slotTotalMinutes;
+            if (diff >= 0 && diff < 30) {
+                const dispatchKey = `${todayStr}_${slot.time}`;
+                const lastDispatched = schedData[`lastDispatched_${slotKey}`];
+                if (lastDispatched !== todayStr && lastDispatched !== dispatchKey) {
+                    dueSlots.push({ slotKey, slot, dispatchKey });
                 }
             }
         }
 
-        // ----------------------------------------------------
-        // 💧 Smart Behavioral Hydration Automated Dispatcher (v5.9.29)
-        // Works even if hydration_behavior_config document wasn't created yet!
-        // ----------------------------------------------------
-        try {
-            const hydroDoc = await db.collection("push_schedules").doc("hydration_behavior_config").get();
-            const hData = hydroDoc.exists ? (hydroDoc.data() || {}) : {};
-            const hConfig = hData.config || {
-                enabled: true,
-                triggerTime: "14:30",
-                thresholdPct: 50,
-                criticalThreshold: 25
-            };
-
-            if (hConfig.enabled !== false) {
-                const triggerTime = hConfig.triggerTime || "14:30";
-                const [hH, hM] = triggerTime.split(":").map(Number);
-                const hTotalMinutes = (isNaN(hH) ? 14 : hH) * 60 + (isNaN(hM) ? 30 : hM);
-                const hDiff = currentTotalMinutes - hTotalMinutes;
-
-                // Trigger if within a 30-minute window of configured triggerTime
-                if (hDiff >= 0 && hDiff < 30) {
-                    const dispatchKey = `${todayStr}_${triggerTime}`;
-                    const lastHydroDispatched = hData.lastDispatchedKey || hData.lastDispatched;
-                    if (lastHydroDispatched !== dispatchKey) {
-                        const stats = await executePersonalizedHydrationDispatch(hConfig, todayStr);
-
-                        await db.collection("push_schedules").doc("hydration_behavior_config").set({
-                            config: hConfig,
-                            lastDispatched: `${todayStr} (${triggerTime} น.)`,
-                            lastDispatchedKey: dispatchKey,
-                            lastDispatchedCount: stats.delivered,
-                            skippedHealthyCount: stats.skippedHealthy,
-                            lastDispatchedAt: admin.firestore.FieldValue.serverTimestamp()
-                        }, { merge: true });
-
-                        console.log(`💧 Smart Behavioral Hydration dispatched to ${stats.delivered}/${stats.totalTargeted} devices (skipped ${stats.skippedHealthy} healthy).`);
-                    }
+        let isHydroDue = false;
+        let hydroDispatchKey = "";
+        if (hConfig.enabled !== false) {
+            const triggerTime = hConfig.triggerTime || "14:30";
+            const [hH, hM] = triggerTime.split(":").map(Number);
+            const hTotalMinutes = (isNaN(hH) ? 14 : hH) * 60 + (isNaN(hM) ? 30 : hM);
+            const hDiff = currentTotalMinutes - hTotalMinutes;
+            if (hDiff >= 0 && hDiff < 30) {
+                hydroDispatchKey = `${todayStr}_${triggerTime}`;
+                const lastHydroDispatched = hData.lastDispatchedKey || hData.lastDispatched;
+                if (lastHydroDispatched !== hydroDispatchKey) {
+                    isHydroDue = true;
                 }
             }
-        } catch (hErr) {
-            console.warn("Smart Behavioral Hydration dispatch error:", hErr);
+        }
+
+        if (dueSlots.length === 0 && !isHydroDue) {
+            return null;
+        }
+
+        // Load users, guest_sessions, and fcm_tokens once for all due triggers in this tick
+        const bundle = await loadPushEvaluationBundle();
+
+        // ----------------------------------------------------
+        // 💧 Smart Behavioral Hydration Automated Dispatcher (run before hydration_weigh to prevent double-spam)
+        // ----------------------------------------------------
+        if (isHydroDue) {
+            try {
+                const triggerTime = hConfig.triggerTime || "14:30";
+                const stats = await executePersonalizedHydrationDispatch(hConfig, todayStr, bundle);
+
+                await db.collection("push_schedules").doc("hydration_behavior_config").set({
+                    config: hConfig,
+                    lastDispatched: `${todayStr} (${triggerTime} น.)`,
+                    lastDispatchedKey: hydroDispatchKey,
+                    lastDispatchedCount: stats.delivered,
+                    skippedHealthyCount: stats.skippedHealthy,
+                    conditionBreakdown: stats.conditionBreakdown,
+                    lastDispatchedAt: admin.firestore.FieldValue.serverTimestamp()
+                }, { merge: true });
+
+                console.log(`💧 Smart Behavioral Hydration dispatched to ${stats.delivered}/${stats.totalTargeted} devices (skipped ${stats.skippedHealthy} healthy).`);
+            } catch (hErr) {
+                console.warn("Smart Behavioral Hydration dispatch error:", hErr);
+            }
+        }
+
+        // ----------------------------------------------------
+        // 🧠 Per-User Smart Nutrition Slot Reminders (Phase 1)
+        // ----------------------------------------------------
+        for (const { slotKey, slot, dispatchKey } of dueSlots) {
+            if (smartModeEnabled) {
+                const stats = await executeSmartSlotDispatch(slotKey, {
+                    slotConfig: slot,
+                    hydrationConfig: hConfig,
+                    todayStr,
+                    nowEpochMs,
+                    dryRun: false,
+                    bundle
+                });
+
+                await db.collection("push_schedules").doc("main_schedule").set({
+                    [`lastDispatched_${slotKey}`]: dispatchKey,
+                    [`lastStats_${slotKey}`]: {
+                        delivered: stats.delivered,
+                        targeted: stats.totalTargeted,
+                        skipped: stats.skippedCount,
+                        skipReasons: stats.skipReasons,
+                        conditionBreakdown: stats.conditionBreakdown
+                    },
+                    lastDispatchedAt: admin.firestore.FieldValue.serverTimestamp()
+                }, { merge: true });
+
+                console.log(`🧠 Smart reminder [${slotKey}] delivered ${stats.delivered}/${stats.totalTargeted} (skipped ${stats.skippedCount}).`);
+            } else {
+                // Legacy static pool fallback if smartMode is explicitly disabled in Firestore
+                const messages = Array.isArray(slot.messages) && slot.messages.length > 0 ? slot.messages : [];
+                const defaults = {
+                    breakfast: "อรุณสวัสดิ์! อาหารเช้าแสนอร่อยรออยู่ อย่าลืมบันทึกแคลลง NovaFit กันนะครับ 🥞",
+                    lunch: "เที่ยงแล้ว! แวะพักทานข้าวให้อร่อย แล้วบันทึกมื้อเที่ยงกันนะ 🍲",
+                    dinner: "มื้อเย็นวันนี้ทานอะไรดี? บันทึกโภชนาการให้ครบเป้าหมายวันนี้กันครับ 🥗",
+                    streak_saver: "🔥 โค้งสุดท้ายก่อนหมดวัน! บันทึกอาหารวันนี้เพื่อรักษาสถิติ Streak กันเถอะ",
+                    hydration_weigh: "💧 ดื่มน้ำแก้วใหม่กันหน่อย! ร่างกายสดชื่น สมองแล่น เผาผลาญดีขึ้น"
+                };
+                const chosenMessage = messages.length > 0
+                    ? messages[Math.floor(Math.random() * messages.length)]
+                    : (defaults[slotKey] || "อย่าลืมดูแลสุขภาพและบันทึกอาหารกับ NovaFit Pro นะครับ 🥑");
+                const payload = JSON.stringify({
+                    title: `${slot.icon || "🥑"} ${slot.title || "แจ้งเตือนสุขภาพ"}`,
+                    body: chosenMessage,
+                    icon: "icon-192.png",
+                    badge: "favicon-32x32.png",
+                    vibrate: [120, 60, 120],
+                    tag: `novafit-scheduled-${slotKey}-${todayStr}`,
+                    data: { url: "./", timestamp: nowEpochMs }
+                });
+                const sendPromises = [];
+                bundle.devices.forEach(({ id: tokenDocId, data: device }) => {
+                    if (!device || !device.pushSubscription || !device.pushSubscription.endpoint) return;
+                    if (!normalizeSlotPreferenceAllowed(device.notificationPreferences, slotKey)) return;
+                    sendPromises.push(
+                        webpush.sendNotification(device.pushSubscription, payload).catch(async (err) => {
+                            if (err.statusCode === 410 || err.statusCode === 404) {
+                                await db.collection("fcm_tokens").doc(tokenDocId).delete().catch(() => {});
+                            }
+                        })
+                    );
+                });
+                await Promise.allSettled(sendPromises);
+                await db.collection("push_schedules").doc("main_schedule").set({
+                    [`lastDispatched_${slotKey}`]: dispatchKey,
+                    lastDispatchedAt: admin.firestore.FieldValue.serverTimestamp()
+                }, { merge: true });
+                console.log(`⏰ Legacy reminder [${slotKey}] dispatched to ${sendPromises.length} devices.`);
+            }
         }
 
         return null;

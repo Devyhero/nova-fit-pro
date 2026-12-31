@@ -80,7 +80,9 @@ const jsFiles = [
     { path: 'public/ai-snap.js', isModule: false },
     { path: 'public/nutrition-scanner.js', isModule: false },
     { path: 'public/firebase-sync.js', isModule: true },
-    { path: 'public/admin.js', isModule: true }
+    { path: 'public/admin.js', isModule: true },
+    { path: 'functions/smart-push-engine.js', isModule: false },
+    { path: 'functions/index.js', isModule: false }
 ];
 
 for (const { path: relPath, isModule } of jsFiles) {

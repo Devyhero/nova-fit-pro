@@ -186,6 +186,119 @@
         }
     }
 
+    // ==========================================
+    // Actionable Push Notification Deep-Links (v5.9.44)
+    // ==========================================
+    const VALID_MEALS = new Set(['breakfast', 'lunch', 'dinner', 'snack']);
+
+    function navigateTabOrScroll(tabId, cardId) {
+        if (typeof window.navigateHealthTab === 'function') {
+            window.navigateHealthTab(tabId, cardId);
+            return;
+        }
+        if (cardId) {
+            const el = document.getElementById(cardId);
+            if (el && typeof el.scrollIntoView === 'function') {
+                el.scrollIntoView({ behavior: 'smooth' });
+            }
+        }
+    }
+
+    function handleNotificationDeepLink(action, meal) {
+        const normalizedAction = String(action || '').trim().toLowerCase();
+        const normalizedMeal = String(meal || '').trim().toLowerCase();
+        if (!normalizedAction) return false;
+
+        if (VALID_MEALS.has(normalizedMeal) && typeof window.setActiveMeal === 'function') {
+            window.setActiveMeal(normalizedMeal);
+        }
+
+        switch (normalizedAction) {
+            case 'ai_snap':
+                if (typeof window.openAiSnapModal === 'function') {
+                    window.openAiSnapModal('photo');
+                }
+                return true;
+            case 'water':
+            case 'add_water':
+                navigateTabOrScroll('health', 'card_water');
+                showToastSafe('💧 แตะ +1 แก้ว เพื่อเติมความสดชื่นได้เลยครับ!', 3000);
+                return true;
+            case 'food_search':
+                navigateTabOrScroll('food', 'card_food_search');
+                setTimeout(() => {
+                    const input = document.getElementById('foodSearchInput');
+                    if (input && typeof input.focus === 'function') {
+                        input.focus({ preventScroll: true });
+                    }
+                }, 180);
+                return true;
+            case 'supplements':
+                navigateTabOrScroll('health', 'card_supplements');
+                return true;
+            case 'fasting':
+                navigateTabOrScroll('today', 'fastingTimerPanel');
+                {
+                    const body = document.getElementById('fastingPanelBody');
+                    if (body && (body.classList.contains('hidden') || body.classList.contains('is-collapsed'))) {
+                        if (typeof window.toggleFastingCollapse === 'function') {
+                            window.toggleFastingCollapse();
+                        } else {
+                            body.classList.remove('hidden');
+                        }
+                    }
+                }
+                return true;
+            case 'period':
+                navigateTabOrScroll('health', 'card_period_tracker');
+                return true;
+            case 'daily_report':
+                if (typeof window.openDailyReportModal === 'function') {
+                    window.openDailyReportModal();
+                }
+                return true;
+            case 'today':
+                navigateTabOrScroll('today');
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    function consumePushDeepLinkFromUrl() {
+        try {
+            const params = new URLSearchParams(window.location.search || '');
+            const action = params.get('action');
+            const meal = params.get('meal');
+            if (!action) return false;
+
+            const handled = handleNotificationDeepLink(action, meal);
+            if (handled && window.history && typeof window.history.replaceState === 'function') {
+                window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+            }
+            return handled;
+        } catch (err) {
+            console.warn('consumePushDeepLinkFromUrl error:', err);
+            return false;
+        }
+    }
+
+    if ('serviceWorker' in navigator && navigator.serviceWorker.addEventListener) {
+        navigator.serviceWorker.addEventListener('message', (event) => {
+            if (event.data && event.data.type === 'NOVAFIT_PUSH_ACTION') {
+                handleNotificationDeepLink(event.data.action, event.data.meal);
+            }
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => {
+            setTimeout(consumePushDeepLinkFromUrl, 450);
+        }, { once: true });
+    } else {
+        setTimeout(consumePushDeepLinkFromUrl, 450);
+    }
+
     // Attach to window for global access and backward compatibility
     window.getPushPermissionState = getPushPermissionState;
     window.updatePushStatusUI = updatePushStatusUI;
@@ -195,4 +308,6 @@
     window.checkPushPromptEligibility = checkPushPromptEligibility;
     window.testLocalNotification = testLocalNotification;
     window.togglePushNotificationPermission = togglePushNotificationPermission;
+    window.handleNotificationDeepLink = handleNotificationDeepLink;
+    window.consumePushDeepLinkFromUrl = consumePushDeepLinkFromUrl;
 })();

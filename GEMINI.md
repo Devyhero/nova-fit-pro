@@ -211,16 +211,16 @@ Update version strings across all 5 files:
 
 ---
 
-## 📍 Token-Saving Code Index (`public/app.js` - Updated v5.9.43)
+## 📍 Token-Saving Code Index (`public/app.js` - Updated v5.9.44)
 
 > Check line ranges here before reading code. Use targeted line ranges with `read_file` to save 80–90% of tokens.
 
 - **L1 – L310**: State Definition, Default State, Asian BMI Criteria & Meal Sanitizers (`APP_VERSION`, `getBmiDetails`, default `state`, `periodTracker`, `pet`, `cleanDuplicateMealLogs`, `sanitizeMealLogItemWithMeta`, `sanitizeMealLogItem`)
 - **[MODULARIZED]**: Sound Effects & Web Audio Synthesizer ➔ `public/sound-effects.js` (171 lines)
 - **L311 – L511**: Storage Engine & Core State (`loadState`, `saveState` with `QuotaExceededError` cache pruning & decoupled cloud sync)
-- **[MODULARIZED]**: Prestige Avatar Frames, Anti-Cheat & App Tour Guide ➔ `public/prestige-wardrobe.js` (880 lines, includes 10-step Interactive App Tour Guide with Period Tracker, Health-First UX & WHO Sugar/Sodium slides)
+- **[MODULARIZED]**: Prestige Avatar Frames, Anti-Cheat & App Tour Guide ➔ `public/prestige-wardrobe.js` (888 lines, includes 11-step Interactive App Tour Guide with Period Tracker, Health-First UX, WHO Sugar/Sodium & Smart Nutrition Push slides)
 - **L512 – L665**: Toast Watchdog Engine, UI Preloader & Mini Loader (`showToast`, `showMiniLoader`, `hideMiniLoader`, `initAppPreloader`, `dismissAppPreloader`)
-- **[MODULARIZED]**: Web Push Notifications & FCM Engine ➔ `public/web-push.js` (198 lines)
+- **[MODULARIZED]**: Web Push Notifications, FCM & Actionable Deep-Links Engine ➔ `public/web-push.js` (313 lines)
 - **L666 – L928**: Theme & Smooth Accordions (`toggleTheme`, `animateSmoothAccordion`, `toggleCardSection`, `renderAllSectionCollapses`)
 - **L929 – L1403**: Profile Targets, Asian BMI Health Classification & Macro Calculator (`getCalculatedTargets`, `getBmiDetails`, `applyBmrSafetyFloor`, `setDayType`, `renderAll`, `renderPeriodTracker`, `renderPetCompanionWidget`)
 - **[MODULARIZED]**: Fitness Pet Companion & Evolution Engine ➔ `public/pet-companion.js` (1,423 lines, includes TCG Collectible Rarity Frames, Mythic Foil Effects & Admin Sandbox Engine)

@@ -2021,6 +2021,11 @@ server.listen(PORT, async () => {
             const sugarSodiumSlideTitle = titleEl ? titleEl.textContent.trim() : '';
             const hasSugarSodiumInTour = sugarSodiumSlideTitle.includes('น้ำตาล') && sugarSodiumSlideTitle.includes('โซเดียม');
 
+            // Test Smart Personalized Push slide in tour (Slide 10, index 9)
+            if (fnGoTo) window.goToTourSlide(9);
+            const smartPushSlideTitle = titleEl ? titleEl.textContent.trim() : '';
+            const hasSmartPushInTour = smartPushSlideTitle.includes('แจ้งเตือนอัจฉริยะ');
+
             // Test closing
             if (fnClose) window.closeAppTourModal();
             const isClosing = modal && !modal.classList.contains('modal-open');
@@ -2039,6 +2044,7 @@ server.listen(PORT, async () => {
                 hasPeriodInTour,
                 hasHealthUxInTour,
                 hasSugarSodiumInTour,
+                hasSmartPushInTour,
                 isClosing
             };
         })()`);
@@ -2055,6 +2061,7 @@ server.listen(PORT, async () => {
             !tourTest.hasPeriodInTour ||
             !tourTest.hasHealthUxInTour ||
             !tourTest.hasSugarSodiumInTour ||
+            !tourTest.hasSmartPushInTour ||
             !tourTest.isClosing) {
             throw new Error('Test 41: App Tour interactive guide failed: ' + JSON.stringify(tourTest));
         }
@@ -2190,7 +2197,7 @@ server.listen(PORT, async () => {
         })()`);
         console.log('v5.9.19 Features verified:', v5919Test);
 
-        if (v5919Test.slidesCount < 10 ||
+        if (v5919Test.slidesCount < 11 ||
             !v5919Test.slide2Title.includes('ติดตั้ง') ||
             v5919Test.hasPushInProfile ||
             v5919Test.hasSoundInProfile ||
@@ -4040,6 +4047,76 @@ server.listen(PORT, async () => {
         console.log('AI Snap base macro sync & milestone revocation verified:', baseMacroSyncTest);
         if (!baseMacroSyncTest || !Object.values(baseMacroSyncTest).every(Boolean)) {
             throw new Error('Test 63: AI Snap Base Macro Sync, Authoritative Sanitizer & Milestone Auto-Dismiss failed: ' + JSON.stringify(baseMacroSyncTest));
+        }
+
+        // Test 64: v5.9.44 Actionable Push Deep-Links & SW Push Handler
+        console.log('Running Test 64: v5.9.44 Actionable Push Deep-Links & SW Push Handler...');
+        const swSrc = fs.readFileSync(path.join(PUBLIC_DIR, 'sw.js'), 'utf8');
+        const staticDeepLinkChecks = {
+            hasPostMessage: swSrc.includes('NOVAFIT_PUSH_ACTION') && swSrc.includes('client.postMessage'),
+            extractsActionAndMeal: swSrc.includes('json.data.action') && swSrc.includes('json.data.meal')
+        };
+        const deepLinkTest = await evalJs(`(async () => {
+            const origMeal = state.activeMeal;
+            const origTab = typeof window.getMobileHealthTab === 'function' ? window.getMobileHealthTab() : 'today';
+            try {
+                const hasFns = typeof window.handleNotificationDeepLink === 'function' &&
+                    typeof window.consumePushDeepLinkFromUrl === 'function';
+
+                // 1. ai_snap with dinner sets activeMeal + opens #aiSnapModal
+                const rSnap = window.handleNotificationDeepLink('ai_snap', 'dinner');
+                const aiSnapModal = document.getElementById('aiSnapModal');
+                const snapOk = rSnap === true && state.activeMeal === 'dinner' && aiSnapModal && !aiSnapModal.classList.contains('hidden');
+                if (typeof window.closeAiSnapModal === 'function') window.closeAiSnapModal();
+
+                // 2. daily_report opens #dailyReportModal
+                const rRep = window.handleNotificationDeepLink('daily_report');
+                const repModal = document.getElementById('dailyReportModal');
+                const repOk = rRep === true && repModal && !repModal.classList.contains('hidden');
+                if (typeof window.closeDailyReportModal === 'function') window.closeDailyReportModal();
+
+                // 3. water -> switches mobile tab to health
+                const rWater = window.handleNotificationDeepLink('water');
+                const waterOk = rWater === true && window.getMobileHealthTab() === 'health';
+
+                // 4. supplements -> health tab
+                const rSupp = window.handleNotificationDeepLink('supplements');
+                const suppOk = rSupp === true && window.getMobileHealthTab() === 'health';
+
+                // 5. fasting -> today tab
+                const rFast = window.handleNotificationDeepLink('fasting');
+                const fastOk = rFast === true && window.getMobileHealthTab() === 'today';
+
+                // 6. food_search with lunch -> sets meal + food tab
+                const rFood = window.handleNotificationDeepLink('food_search', 'lunch');
+                const foodOk = rFood === true && state.activeMeal === 'lunch' && window.getMobileHealthTab() === 'food';
+
+                // 7. unknown returns false
+                const unknownFalse = window.handleNotificationDeepLink('nonexistent_action') === false;
+
+                // 8. consumePushDeepLinkFromUrl opens modal and cleans query string
+                window.history.replaceState({}, '', window.location.pathname + '?action=daily_report');
+                const consumed = window.consumePushDeepLinkFromUrl();
+                const urlCleaned = window.location.search === '';
+                const urlModalOpen = repModal && !repModal.classList.contains('hidden');
+                if (typeof window.closeDailyReportModal === 'function') window.closeDailyReportModal();
+
+                return { hasFns, snapOk, repOk, waterOk, suppOk, fastOk, foodOk, unknownFalse, consumed, urlCleaned, urlModalOpen };
+            } finally {
+                if (typeof window.closeAiSnapModal === 'function') window.closeAiSnapModal();
+                if (typeof window.closeDailyReportModal === 'function') window.closeDailyReportModal();
+                state.activeMeal = origMeal;
+                if (typeof window.setMobileHealthTab === 'function') window.setMobileHealthTab(origTab);
+                if (typeof window.history.replaceState === 'function') {
+                    window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+                }
+                renderAll();
+            }
+        })()`);
+        console.log('Actionable Push Deep-Links verified:', { staticDeepLinkChecks, deepLinkTest });
+        if (!Object.values(staticDeepLinkChecks).every(Boolean) ||
+            !deepLinkTest || !Object.values(deepLinkTest).every(Boolean)) {
+            throw new Error('Test 64: Actionable Push Deep-Links & SW Push Handler failed: ' + JSON.stringify({ staticDeepLinkChecks, deepLinkTest }));
         }
 
         ws.close();

@@ -1,5 +1,5 @@
-// NovaFit Pro Service Worker (v5.9.43)
-const CACHE_NAME = 'novafit-pro-v5.9.43-cache';
+// NovaFit Pro Service Worker (v5.9.44)
+const CACHE_NAME = 'novafit-pro-v5.9.44-cache';
 const PRECACHE_ASSETS = [
     './',
     './index.html',
@@ -160,7 +160,9 @@ self.addEventListener('push', (event) => {
         icon: 'icon-192.png',
         badge: 'favicon-32x32.png',
         url: './',
-        tag: 'novafit-notification'
+        tag: 'novafit-notification',
+        action: '',
+        meal: ''
     };
 
     if (event.data) {
@@ -175,10 +177,15 @@ self.addEventListener('push', (event) => {
                 payload.body = json.body || payload.body;
                 if (json.icon) payload.icon = json.icon;
                 if (json.url) payload.url = json.url;
+                if (json.tag) payload.tag = json.tag;
+                if (json.action) payload.action = json.action;
+                if (json.meal) payload.meal = json.meal;
             }
             if (json.data) {
                 if (json.data.url) payload.url = json.data.url;
                 if (json.data.tag) payload.tag = json.data.tag;
+                if (json.data.action) payload.action = json.data.action;
+                if (json.data.meal) payload.meal = json.data.meal;
             }
         } catch (e) {
             payload.body = event.data.text() || payload.body;
@@ -194,6 +201,8 @@ self.addEventListener('push', (event) => {
         renotify: true,
         data: {
             url: payload.url || './',
+            action: payload.action || '',
+            meal: payload.meal || '',
             timestamp: Date.now()
         }
     };
@@ -205,13 +214,24 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    const targetUrl = event.notification.data?.url || './';
+    const notifData = event.notification.data || {};
+    const targetUrl = notifData.url || './';
+    const action = notifData.action || '';
+    const meal = notifData.meal || '';
 
     event.waitUntil(
         clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
             for (let i = 0; i < windowClients.length; i++) {
                 const client = windowClients[i];
-                if (client.url.includes('index.html') || client.url.endsWith('/') || client.url.includes(targetUrl)) {
+                if (client.url.includes('index.html') || client.url.endsWith('/') || client.url.includes(self.location.origin)) {
+                    if (action && typeof client.postMessage === 'function') {
+                        client.postMessage({
+                            type: 'NOVAFIT_PUSH_ACTION',
+                            action,
+                            meal,
+                            url: targetUrl
+                        });
+                    }
                     return client.focus();
                 }
             }

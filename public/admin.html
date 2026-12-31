@@ -750,12 +750,25 @@
                             <p class="text-xs text-slate-400">บันทึกประวัติการพัฒนาสถาปัตยกรรมระบบ, ฟังก์ชันแอดมิน, ความปลอดภัย และโครงสร้างฐานข้อมูล</p>
                         </div>
                         <span class="px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-mono text-xs font-bold">
-                            Current Version: v5.9.43
+                            Current Version: v5.9.44
                         </span>
                     </div>
 
                     <!-- Changelog Entries List -->
                     <div class="space-y-3.5 text-xs">
+                        <!-- Release: v5.9.44 -->
+                        <div class="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-purple-500/5 to-cyan-500/10 border border-emerald-500/30 space-y-2">
+                            <div class="flex items-center justify-between flex-wrap gap-2">
+                                <span class="font-bold text-emerald-600 dark:text-emerald-400 text-sm">🧠 v5.9.44 (Phase 1 — Per-User Smart Nutrition Push Engine &amp; Actionable Deep-Links)</span>
+                                <span class="text-slate-400 font-mono text-[11px]">31 ธ.ค. 2026</span>
+                            </div>
+                            <ul class="list-disc list-inside text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed">
+                                <li><b>🧩 Modular Rule Engine (<code>functions/smart-push-engine.js</code>):</b> สร้าง pure CommonJS engine (0 AI token cost) รองรับ <code>normalizeSlotPreferenceAllowed()</code> (แก้ key mismatch <code>streak_saver</code>↔<code>streakSaver</code>, <code>hydration_weigh</code>↔<code>hydration</code>), <code>calculateUserTargets()</code> (Mifflin-St Jeor + Smart Protein Cap + Rest Day -15% carbs + Water target), <code>calculateVerifiedStreak()</code>, <code>buildUserNutritionContext()</code> (Cal/P/Sugar/Sodium/Water/IF/Period/Supplements/Sleep/Pet/Inactivity), <code>pickSmartMenuSuggestion()</code> (customPresets/favorites + 20 curated Thai menus filtered by WHO guardrails), <code>pickLruTemplate()</code>, และ <code>evaluateSmartPushForDevice()</code> พร้อม Daily Cap (4/วัน) &amp; Adaptive Inactivity Guard (≥4 วัน, re-engage cooldown 3 วัน)</li>
+                                <li><b>☁️ Upgraded Cloud Functions Dispatcher (<code>functions/index.js</code>):</b> เพิ่ม <code>loadPushEvaluationBundle()</code> (ดึง Firestore ครั้งเดียวต่อ cron tick เฉพาะเมื่อมี slot ถึงเวลา), <code>executeSmartSlotDispatch()</code> (persist <code>fcm_tokens/{id}.smartPushState</code> และอัปเดต in-memory ป้องกัน 14:30+15:00 double-spam), คง backward-compatibility ของ <code>personalized_hydration</code> และ manual broadcast พร้อมเพิ่ม <code>type: "smart_slot_preview"</code> (dry-run read-only) และ <code>smart_slot_dispatch</code></li>
+                                <li><b>⚡ Actionable Deep-Links (<code>public/sw.js</code> &amp; <code>public/web-push.js</code>):</b> <code>push</code>/<code>notificationclick</code> ส่ง <code>NOVAFIT_PUSH_ACTION</code> เข้าหน้าต่างที่เปิดอยู่หรือเปิด <code>./?action=...&amp;meal=...</code>, เพิ่ม <code>handleNotificationDeepLink()</code> และ <code>consumePushDeepLinkFromUrl()</code> รองรับ <code>ai_snap</code>, <code>water</code>, <code>food_search</code>, <code>supplements</code>, <code>fasting</code>, <code>period</code>, <code>daily_report</code>, <code>today</code></li>
+                                <li><b>🧭 App Tour Slide 10/11 &amp; Verification:</b> เพิ่มสไลด์แนะนำการแจ้งเตือนอัจฉริยะใน <code>TOUR_SLIDES</code> (<code>prestige-wardrobe.js</code>), เพิ่ม <code>functions/*.js</code> ใน <code>scripts/test-preflight.js</code>, สร้าง unit test + live dry-run <code>scripts/test-smart-push-engine.js</code> และอัปเดต CDP Tests 41, 43 + เพิ่ม Test 64</li>
+                            </ul>
+                        </div>
                         <!-- Release: v5.9.43 -->
                         <div class="p-4 rounded-2xl bg-gradient-to-r from-amber-500/10 via-rose-500/5 to-emerald-500/10 border border-amber-500/30 space-y-2">
                             <div class="flex items-center justify-between flex-wrap gap-2">
@@ -2445,7 +2458,7 @@
     <div id="toastContainer" class="fixed bottom-6 left-1/2 -translate-x-1/2 sm:left-auto sm:right-5 sm:translate-x-0 z-[100001] flex flex-col items-center sm:items-end gap-2 pointer-events-none max-w-[92vw] w-auto"></div>
 
     <!-- Admin Logic Script -->
-    <script type="module" src="admin.js?v=5.9.43"></script>
+    <script type="module" src="admin.js?v=5.9.44"></script>
 
 </body>
 
